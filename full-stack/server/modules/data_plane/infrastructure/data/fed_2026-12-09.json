@@ -1,0 +1,52 @@
+{
+  "banco": "Fed",
+  "fecha_reunion": "2026-12-09",
+  "evidencias": [
+    {
+      "source_id": "fed-comunicado-2026-10-28",
+      "tipo": "comunicado",
+      "fecha_publicacion": "2026-10-28T18:00:00Z",
+      "url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261028a.htm",
+      "localizador": "Primer párrafo del comunicado aprobado por el FOMC.",
+      "reunion_inicio": "2026-10-27",
+      "reunion_fin": "2026-10-28",
+      "fragmento": "The Committee decided to maintain the target range for the federal funds rate at 3-3/4 to 4 percent"
+    },
+    {
+      "source_id": "bls-cpi-subyacente-2026-10-mensual-20261110",
+      "tipo": "cifra",
+      "fecha_publicacion": "2026-11-10T13:30:00Z",
+      "url": "https://www.bls.gov/news.release/archives/cpi_11102026.htm",
+      "localizador": "Tabla A, fila All items less food and energy, columna de variación mensual de octubre de 2026.",
+      "indicador": "IPC subyacente de EE. UU.",
+      "periodo": "2026-10",
+      "valor": 0.3,
+      "unidad": "%",
+      "base_comparacion": "mensual",
+      "desestacionalizado": true
+    },
+    {
+      "source_id": "fed-acta-2026-10-28",
+      "tipo": "acta",
+      "fecha_publicacion": "2026-11-18T19:00:00Z",
+      "url": "https://www.federalreserve.gov/monetarypolicy/fomcminutes20261028.htm",
+      "localizador": "Sección Policymakers' Discussion of Current Conditions, the Economic Outlook, and Monetary Policy Considerations, párrafo sobre quienes favorecían subir el tipo.",
+      "reunion_inicio": "2026-10-27",
+      "reunion_fin": "2026-10-28",
+      "fragmento": "Some participants favored an increase of 25 basis points in the target range at this meeting"
+    },
+    {
+      "source_id": "bls-empleo-no-agricola-2026-11-mensual-20261204",
+      "tipo": "cifra",
+      "fecha_publicacion": "2026-12-04T13:30:00Z",
+      "url": "https://www.bls.gov/news.release/archives/empsit_12042026.htm",
+      "localizador": "Tabla B-1, fila Total nonfarm, columna de variación desestacionalizada de octubre a noviembre de 2026. Dato preliminar, escala original en miles de puestos.",
+      "indicador": "Empleo no agrícola de EE. UU.",
+      "periodo": "2026-11",
+      "valor": -6000,
+      "unidad": "puestos",
+      "base_comparacion": "mensual",
+      "desestacionalizado": true
+    }
+  ]
+}

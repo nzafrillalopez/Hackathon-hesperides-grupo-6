@@ -1,0 +1,2 @@
+beautifulsoup4>=4.13,<5
+mcp>=2.3,<3
