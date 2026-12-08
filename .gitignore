@@ -1,0 +1,15 @@
+# Documentación local. Versionar solo con autorización explícita.
+docs/
+documentation/
+*.md
+*.markdown
+*.mdx
+*.rst
+*.adoc
+*.pdf
+*.doc
+*.docx
+*.odt
+
+# Metadatos de macOS.
+.DS_Store
