@@ -1,26 +1,21 @@
 """Pronosticador principal del analista: Gemini por su API REST, con salida JSON estricta."""
 
 import os
-from collections.abc import Sequence
 
 import httpx2
 from pydantic import ValidationError
 
-from modules.data_plane.domain.evidencia import ResultadoEvidencia
-
-from ..application.analista import ProveedorNoDisponible, RespuestaModelo
-from ..domain.prevision import BorradorPropuesta, SolicitudPrevision
-from .instrucciones import SISTEMA, esquema_estricto, mensaje
+from ..application.analista import Generacion, M, ProveedorNoDisponible
+from .instrucciones import ProveedorLLM, esquema_de
 
 URL_GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
 MODELO_GEMINI = "gemini-3.5-flash"
 MODELO_GEMINI_LIGERO = "gemini-3.5-flash-lite"
-ESQUEMA = esquema_estricto(BorradorPropuesta.model_json_schema())
 # Motivos de parada que significan que Gemini se negó o bloqueó la respuesta.
 BLOQUEOS = {"SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "OTHER"}
 
 
-class PronosticadorGemini:
+class PronosticadorGemini(ProveedorLLM):
     def __init__(
         self,
         api_key: str | None = None,
@@ -46,26 +41,18 @@ class PronosticadorGemini:
     def nombre(self) -> str:
         return f"gemini/{self.modelo}"
 
-    async def proponer(
-        self,
-        solicitud: SolicitudPrevision,
-        evidencia: ResultadoEvidencia,
-        correcciones: Sequence[str],
-    ) -> RespuestaModelo:
+    async def generar(self, sistema: str, texto: str, formato: type[M]) -> Generacion[M]:
         try:
             respuesta = await self.cliente.post(
                 URL_GEMINI.format(modelo=self.modelo),
                 headers=self._cabeceras,
                 json={
-                    "systemInstruction": {"parts": [{"text": SISTEMA}]},
-                    "contents": [{
-                        "role": "user",
-                        "parts": [{"text": mensaje(solicitud, evidencia, correcciones)}],
-                    }],
+                    "systemInstruction": {"parts": [{"text": sistema}]},
+                    "contents": [{"role": "user", "parts": [{"text": texto}]}],
                     "generationConfig": {
                         "maxOutputTokens": self.max_tokens,
                         "responseMimeType": "application/json",
-                        "responseJsonSchema": ESQUEMA,
+                        "responseJsonSchema": esquema_de(formato),
                         "thinkingConfig": {"thinkingLevel": self.razonamiento},
                     },
                 },
@@ -96,13 +83,15 @@ class PronosticadorGemini:
                 for parte in candidato["content"]["parts"]
                 if not parte.get("thought")
             )
-            borrador = BorradorPropuesta.model_validate_json(texto)
+            objeto = formato.model_validate_json(texto)
         except (ValueError, KeyError, IndexError, TypeError, ValidationError) as error:
-            raise ProveedorNoDisponible("Gemini no devolvió una propuesta estructurada.") from error
+            raise ProveedorNoDisponible(
+                "Gemini no devolvió una respuesta estructurada."
+            ) from error
 
         uso = datos.get("usageMetadata", {})
-        return RespuestaModelo(
-            borrador=borrador,
+        return Generacion(
+            objeto=objeto,
             # La versión que sirvió de verdad la respuesta, que puede no coincidir con el alias.
             modelo=f"gemini/{datos.get('modelVersion', self.modelo)}",
             tokens_entrada=uso.get("promptTokenCount", 0),

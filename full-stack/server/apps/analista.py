@@ -6,7 +6,9 @@
 Proveedores, en orden y según las claves definidas en el entorno o en full-stack/server/.env:
 Gemini 3.5 Flash y Flash-Lite (GEMINI_API_KEY), Groq (GROQ_API_KEY) y Claude
 (ANTHROPIC_API_KEY, opcional y de pago).
-Los eventos salen por stderr, uno por línea; la propuesta final, por stdout en JSON.
+Con --auditor URL (por ejemplo http://127.0.0.1:8001, tras `python -m apps.auditor`) envía
+la propuesta al auditor por A2A y, si la rechaza, corrige una vez con sus observaciones.
+Los eventos salen por stderr, uno por línea; el resultado final, por stdout en JSON.
 """
 
 import argparse
@@ -16,8 +18,10 @@ import sys
 from uuid import uuid4
 
 from modules.engine.application.analista import Analista, ErrorAnalista
+from modules.engine.application.coordinador import Coordinador
 from modules.engine.domain.eventos import Evento
 from modules.engine.domain.prevision import SolicitudPrevision
+from modules.engine.infrastructure.a2a_auditor import ClienteAuditorA2A
 from modules.engine.infrastructure.herramientas_mcp import RAIZ_SERVIDOR, HerramientasMCP
 from modules.engine.infrastructure.proveedores import cargar_entorno, crear_pronosticador
 
@@ -30,6 +34,12 @@ def _argumentos() -> argparse.Namespace:
     parser.add_argument("--valor", type=float, required=True, help="Valor de mercado.")
     parser.add_argument("--duracion", type=float, required=True, help="Duración modificada.")
     parser.add_argument("--modo", choices=("local", "hibrido"), default="local")
+    parser.add_argument("--auditor", help="URL base del auditor A2A; sin ella no se audita.")
+    parser.add_argument(
+        "--abrir-por-peticion",
+        action="store_true",
+        help="Abre una conexión HTTP nueva con el auditor en cada auditoría (para comparar).",
+    )
     return parser.parse_args()
 
 
@@ -54,13 +64,20 @@ async def ejecutar(argumentos: argparse.Namespace) -> int:
     print(f"Proveedores: {pronosticador.nombre}", file=sys.stderr)
     try:
         async with HerramientasMCP() as herramientas:
-            propuesta = await Analista(herramientas, pronosticador).prever(solicitud, _mostrar)
+            analista = Analista(herramientas, pronosticador)
+            if argumentos.auditor is None:
+                resultado = await analista.prever(solicitud, _mostrar)
+            else:
+                async with ClienteAuditorA2A(
+                    argumentos.auditor, reutilizar=not argumentos.abrir_por_peticion
+                ) as auditor:
+                    resultado = await Coordinador(analista, auditor).ejecutar(solicitud, _mostrar)
     except ErrorAnalista as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     finally:
         await pronosticador.cerrar()
-    print(json.dumps(propuesta.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    print(json.dumps(resultado.model_dump(mode="json"), ensure_ascii=False, indent=2))
     return 0
 
 

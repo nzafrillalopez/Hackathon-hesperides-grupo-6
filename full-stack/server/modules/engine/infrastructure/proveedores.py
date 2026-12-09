@@ -4,14 +4,17 @@ import os
 from pathlib import Path
 
 from ..application.analista import Pronosticador, PronosticadorEnCadena
+from ..application.auditor import Auditor, HerramientasAuditoria
 from .cuota import Cuota, PronosticadorLimitado, ruta_cuota
+from .instrucciones import SISTEMA_AUDITOR, mensaje_revision
 from .pronosticador_claude import PronosticadorClaude
 from .pronosticador_gemini import MODELO_GEMINI, MODELO_GEMINI_LIGERO, PronosticadorGemini
 from .pronosticador_groq import PronosticadorGroq
 
-# Límites por defecto de cada clave compartida. Una previsión usa una o dos llamadas.
+# Límites por defecto de cada clave compartida. Una previsión auditada usa unas dos llamadas.
 POR_HORA = 10
 POR_DIA = 40
+CLAVES_PROVEEDORES = ("GEMINI_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY")
 
 
 def _entero(variable: str, defecto: int) -> int:
@@ -73,6 +76,19 @@ def crear_pronosticador() -> PronosticadorEnCadena:
             "ANTHROPIC_API_KEY en full-stack/server/.env (ver .env.example)."
         )
     return PronosticadorEnCadena(eslabones)
+
+
+def crear_auditor(herramientas: HerramientasAuditoria) -> Auditor:
+    """Auditor con su propia sesión MCP y, si hay alguna clave, revisión del razonamiento.
+
+    El revisor usa la misma cadena de proveedores que el analista y, por tanto, la misma
+    cuota: una previsión auditada gasta normalmente dos llamadas.
+    """
+    hay_clave = any(os.environ.get(clave) for clave in CLAVES_PROVEEDORES)
+    revisor = crear_pronosticador() if hay_clave else None
+    return Auditor(
+        herramientas, revisor, sistema_revision=SISTEMA_AUDITOR, mensaje_revision=mensaje_revision
+    )
 
 
 def cargar_entorno(archivo: Path) -> None:

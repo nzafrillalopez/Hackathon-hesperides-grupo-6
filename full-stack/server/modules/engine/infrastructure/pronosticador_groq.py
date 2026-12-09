@@ -5,32 +5,25 @@ y con salida JSON estricta contra el mismo esquema que el resto de proveedores.
 """
 
 import os
-from collections.abc import Sequence
 
 import httpx2
 from pydantic import ValidationError
 
-from modules.data_plane.domain.evidencia import ResultadoEvidencia
-
-from ..application.analista import ProveedorNoDisponible, RespuestaModelo
-from ..domain.prevision import BorradorPropuesta, SolicitudPrevision
-from .instrucciones import SISTEMA, esquema_estricto, mensaje
+from ..application.analista import Generacion, M, ProveedorNoDisponible
+from .instrucciones import ProveedorLLM, esquema_de
 
 URL_GROQ = "https://api.groq.com/openai/v1/chat/completions"
 MODELO_GROQ = "openai/gpt-oss-120b"
 
 
-FORMATO = {
-    "type": "json_schema",
-    "json_schema": {
-        "name": "borrador_propuesta",
-        "strict": True,
-        "schema": esquema_estricto(BorradorPropuesta.model_json_schema()),
-    },
-}
+def formato_groq(formato: type) -> dict:
+    return {
+        "type": "json_schema",
+        "json_schema": {"name": formato.__name__, "strict": True, "schema": esquema_de(formato)},
+    }
 
 
-class PronosticadorGroq:
+class PronosticadorGroq(ProveedorLLM):
     def __init__(
         self,
         api_key: str | None = None,
@@ -52,21 +45,16 @@ class PronosticadorGroq:
     def nombre(self) -> str:
         return f"groq/{self.modelo}"
 
-    async def proponer(
-        self,
-        solicitud: SolicitudPrevision,
-        evidencia: ResultadoEvidencia,
-        correcciones: Sequence[str],
-    ) -> RespuestaModelo:
+    async def generar(self, sistema: str, texto: str, formato: type[M]) -> Generacion[M]:
         try:
             respuesta = await self.cliente.post(URL_GROQ, headers=self._cabeceras, json={
                 "model": self.modelo,
                 "max_completion_tokens": self.max_tokens,
                 "messages": [
-                    {"role": "system", "content": SISTEMA},
-                    {"role": "user", "content": mensaje(solicitud, evidencia, correcciones)},
+                    {"role": "system", "content": sistema},
+                    {"role": "user", "content": texto},
                 ],
-                "response_format": FORMATO,
+                "response_format": formato_groq(formato),
             })
         except httpx2.TimeoutException as error:
             raise ProveedorNoDisponible(
@@ -87,13 +75,13 @@ class PronosticadorGroq:
             eleccion = datos["choices"][0]
             if eleccion.get("finish_reason") == "length":
                 raise ProveedorNoDisponible("La respuesta de Groq se cortó por longitud.")
-            borrador = BorradorPropuesta.model_validate_json(eleccion["message"]["content"])
+            objeto = formato.model_validate_json(eleccion["message"]["content"])
         except (ValueError, KeyError, IndexError, TypeError, ValidationError) as error:
-            raise ProveedorNoDisponible("Groq no devolvió una propuesta estructurada.") from error
+            raise ProveedorNoDisponible("Groq no devolvió una respuesta estructurada.") from error
 
         uso = datos.get("usage", {})
-        return RespuestaModelo(
-            borrador=borrador,
+        return Generacion(
+            objeto=objeto,
             modelo=self.nombre,
             tokens_entrada=uso.get("prompt_tokens", 0),
             tokens_salida=uso.get("completion_tokens", 0),

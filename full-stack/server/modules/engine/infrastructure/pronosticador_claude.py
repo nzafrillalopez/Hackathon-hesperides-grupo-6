@@ -1,14 +1,9 @@
 """Pronosticador del analista con la API de Claude y salida estructurada."""
 
-from collections.abc import Sequence
-
 import anthropic
 
-from modules.data_plane.domain.evidencia import ResultadoEvidencia
-
-from ..application.analista import ProveedorNoDisponible, RespuestaModelo
-from ..domain.prevision import BorradorPropuesta, SolicitudPrevision
-from .instrucciones import SISTEMA, mensaje
+from ..application.analista import Generacion, M, ProveedorNoDisponible
+from .instrucciones import ProveedorLLM
 
 MODELO = "claude-opus-5-5"
 # Si un clasificador de seguridad rechaza la petición, la API la repite con otro modelo.
@@ -17,7 +12,7 @@ BETA_RESPALDO = "server-side-fallback-2026-07-01"
 _SIN_CREDENCIALES = "Could not resolve authentication method"
 
 
-class PronosticadorClaude:
+class PronosticadorClaude(ProveedorLLM):
     def __init__(
         self,
         cliente: anthropic.AsyncAnthropic | None = None,
@@ -40,21 +35,14 @@ class PronosticadorClaude:
     def nombre(self) -> str:
         return f"{self.modelo} (esfuerzo {self.esfuerzo})"
 
-    async def proponer(
-        self,
-        solicitud: SolicitudPrevision,
-        evidencia: ResultadoEvidencia,
-        correcciones: Sequence[str],
-    ) -> RespuestaModelo:
+    async def generar(self, sistema: str, texto: str, formato: type[M]) -> Generacion[M]:
         try:
             respuesta = await self.cliente.beta.messages.parse(
                 model=self.modelo,
                 max_tokens=self.max_tokens,
-                system=SISTEMA,
-                messages=[{
-                    "role": "user", "content": mensaje(solicitud, evidencia, correcciones)
-                }],
-                output_format=BorradorPropuesta,
+                system=sistema,
+                messages=[{"role": "user", "content": texto}],
+                output_format=formato,
                 output_config={"effort": self.esfuerzo},
                 betas=[BETA_RESPALDO],
                 fallbacks="default",
@@ -80,9 +68,9 @@ class PronosticadorClaude:
         if respuesta.stop_reason == "max_tokens":
             raise ProveedorNoDisponible("La respuesta de Claude se cortó por longitud.")
         if respuesta.parsed_output is None:
-            raise ProveedorNoDisponible("Claude no devolvió una propuesta estructurada.")
-        return RespuestaModelo(
-            borrador=respuesta.parsed_output,
+            raise ProveedorNoDisponible("Claude no devolvió una respuesta estructurada.")
+        return Generacion(
+            objeto=respuesta.parsed_output,
             modelo=respuesta.model,
             tokens_entrada=respuesta.usage.input_tokens,
             tokens_salida=respuesta.usage.output_tokens,

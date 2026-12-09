@@ -8,9 +8,9 @@ import asyncio
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
-from typing import Any, Protocol
+from typing import Any, Generic, Protocol, TypeVar
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from modules.data_plane.domain.evidencia import ResultadoEvidencia
 from modules.data_plane.domain.sensibilidad import ResultadoSensibilidad
@@ -55,6 +55,27 @@ class RespuestaModelo:
     tokens_salida: int = 0
     # Proveedores que fallaron antes de que este respondiera, con el motivo.
     fallos_previos: tuple[str, ...] = ()
+
+
+M = TypeVar("M", bound=BaseModel)
+R = TypeVar("R", "RespuestaModelo", "Generacion[Any]")
+
+
+@dataclass(frozen=True)
+class Generacion(Generic[M]):
+    """Respuesta estructurada de un modelo con cualquier esquema de salida."""
+
+    objeto: M
+    modelo: str
+    tokens_entrada: int = 0
+    tokens_salida: int = 0
+    fallos_previos: tuple[str, ...] = ()
+
+
+class ModeloEstructurado(Protocol):
+    """Un proveedor que devuelve un objeto que cumple el esquema `formato`."""
+
+    async def generar(self, sistema: str, texto: str, formato: type[M]) -> Generacion[M]: ...
 
 
 class HerramientasEvidencia(Protocol):
@@ -102,16 +123,36 @@ class PronosticadorEnCadena:
         evidencia: ResultadoEvidencia,
         correcciones: Sequence[str],
     ) -> RespuestaModelo:
-        inicio = self._respondio.get(solicitud.run_id, 0) if correcciones else 0
+        return await self._en_cadena(
+            lambda eslabon: eslabon.proponer(solicitud, evidencia, correcciones),
+            run_id=solicitud.run_id,
+            reanudar=bool(correcciones),
+        )
+
+    async def generar(
+        self, sistema: str, texto: str, formato: type[M], run_id: str | None = None
+    ) -> Generacion[M]:
+        """La misma cadena para otros encargos, como la revisión del auditor."""
+        return await self._en_cadena(
+            lambda eslabon: eslabon.generar(sistema, texto, formato),
+            run_id=run_id,
+            reanudar=False,
+        )
+
+    async def _en_cadena(
+        self, llamar: Callable[[Any], Awaitable[R]], run_id: str | None, reanudar: bool
+    ) -> R:
+        inicio = self._respondio.get(run_id, 0) if reanudar and run_id else 0
         fallos: list[str] = []
         for posicion in range(inicio, len(self.eslabones)):
             eslabon = self.eslabones[posicion]
             try:
-                respuesta = await eslabon.proponer(solicitud, evidencia, correcciones)
+                respuesta = await llamar(eslabon)
             except ProveedorNoDisponible as error:
                 fallos.append(f"{_nombre(eslabon)}: {error}")
                 continue
-            self._recordar(solicitud.run_id, posicion)
+            if run_id:
+                self._recordar(run_id, posicion)
             return replace(respuesta, fallos_previos=(*respuesta.fallos_previos, *fallos))
         raise ProveedorNoDisponible("Ningún proveedor respondió. " + " | ".join(fallos))
 
@@ -185,14 +226,19 @@ class Analista:
         traza = Traza(solicitud.run_id, emitir)
         await traza("solicitud", solicitud.model_dump(mode="json"))
         try:
-            return await self._prever(solicitud, traza)
+            return await self.ejecutar(solicitud, traza)
         except ErrorAnalista as error:
             await traza("error", {"tipo": type(error).__name__, "mensaje": str(error)})
             raise
 
-    async def _prever(
-        self, solicitud: SolicitudPrevision, traza: Traza
+    async def ejecutar(
+        self, solicitud: SolicitudPrevision, traza: Traza, correcciones: Sequence[str] = ()
     ) -> PropuestaProbabilistica:
+        """Evidencia, propuesta validada y sensibilidad, sobre una traza ya abierta.
+
+        `correcciones` son problemas que la nueva propuesta debe resolver, como las
+        observaciones graves de un dictamen del auditor.
+        """
         inicio = time.perf_counter()
         evidencia = await self.herramientas.obtener_evidencia(solicitud)
         await traza("evidencia", {
@@ -205,7 +251,9 @@ class Analista:
                 + (" ".join(evidencia.avisos) or "sin avisos.")
             )
 
-        propuesta, respuesta, tiempo_modelo = await self._proponer(solicitud, evidencia, traza)
+        propuesta, respuesta, tiempo_modelo = await self._proponer(
+            solicitud, evidencia, traza, list(correcciones)
+        )
         await traza("propuesta", {
             "direccion": propuesta.direccion,
             "cambio_esperado_pb": propuesta.cambio_esperado_pb,
@@ -229,9 +277,12 @@ class Analista:
         return propuesta
 
     async def _proponer(
-        self, solicitud: SolicitudPrevision, evidencia: ResultadoEvidencia, traza: Traza
+        self,
+        solicitud: SolicitudPrevision,
+        evidencia: ResultadoEvidencia,
+        traza: Traza,
+        correcciones: list[str],
     ) -> tuple[PropuestaProbabilistica, RespuestaModelo, float]:
-        correcciones: list[str] = []
         tiempo_modelo = 0.0
         for intento in range(1, self.intentos + 1):
             inicio = time.perf_counter()

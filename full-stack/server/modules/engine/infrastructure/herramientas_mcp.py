@@ -11,13 +11,17 @@ from pydantic import TypeAdapter
 
 from modules.data_plane.domain.evidencia import ResultadoEvidencia
 from modules.data_plane.domain.sensibilidad import ResultadoSensibilidad
+from modules.data_plane.domain.verificacion import AfirmacionCifra, ResultadoVerificacion
 
 from ..application.analista import ErrorHerramienta
-from ..domain.prevision import Cartera, SolicitudPrevision
+from ..application.auditor import Corte
+from ..domain.prevision import Cartera
 
 RAIZ_SERVIDOR = Path(__file__).parents[3]
 _EVIDENCIA = TypeAdapter(ResultadoEvidencia)
 _SENSIBILIDAD = TypeAdapter(ResultadoSensibilidad)
+_VERIFICACION = TypeAdapter(ResultadoVerificacion)
+_AFIRMACION = TypeAdapter(AfirmacionCifra)
 
 
 def servidor_stdio() -> StdioServerParameters:
@@ -60,14 +64,18 @@ class HerramientasMCP:
             raise ErrorHerramienta(f"{herramienta}: {texto or 'sin contenido estructurado'}")
         return resultado.structured_content
 
-    async def obtener_evidencia(self, solicitud: SolicitudPrevision) -> ResultadoEvidencia:
-        datos = await self._llamar("obtener_evidencia", {
-            "banco": solicitud.banco,
-            "fecha_reunion": solicitud.fecha_reunion.isoformat(),
-            "as_of": solicitud.as_of.isoformat(),
-            "modo": solicitud.modo,
-        })
+    async def obtener_evidencia(self, corte: Corte) -> ResultadoEvidencia:
+        datos = await self._llamar("obtener_evidencia", _argumentos_corte(corte))
         return _EVIDENCIA.validate_python(datos)
+
+    async def verificar_cifra(
+        self, corte: Corte, afirmacion: AfirmacionCifra
+    ) -> ResultadoVerificacion:
+        datos = await self._llamar("verificar_cifra", {
+            **_argumentos_corte(corte),
+            "afirmacion": _AFIRMACION.dump_python(afirmacion, mode="json"),
+        })
+        return _VERIFICACION.validate_python(datos)
 
     async def calcular_sensibilidad(
         self, cartera: Cartera, cambio_pb: int
@@ -84,5 +92,16 @@ def _hojas(grupo: BaseExceptionGroup) -> list[BaseException]:
     return [
         hoja
         for excepcion in grupo.exceptions
-        for hoja in (_hojas(excepcion) if isinstance(excepcion, BaseExceptionGroup) else [excepcion])
+        for hoja in (
+            _hojas(excepcion) if isinstance(excepcion, BaseExceptionGroup) else [excepcion]
+        )
     ]
+
+
+def _argumentos_corte(corte: Corte) -> dict[str, str]:
+    return {
+        "banco": corte.banco,
+        "fecha_reunion": corte.fecha_reunion.isoformat(),
+        "as_of": corte.as_of.isoformat(),
+        "modo": corte.modo,
+    }

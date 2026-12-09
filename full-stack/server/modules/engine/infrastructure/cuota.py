@@ -17,7 +17,13 @@ from pathlib import Path
 
 from modules.data_plane.domain.evidencia import ResultadoEvidencia
 
-from ..application.analista import Pronosticador, ProveedorNoDisponible, RespuestaModelo
+from ..application.analista import (
+    Generacion,
+    M,
+    Pronosticador,
+    ProveedorNoDisponible,
+    RespuestaModelo,
+)
 from ..domain.prevision import SolicitudPrevision
 
 HORA = 3600
@@ -92,7 +98,7 @@ class Cuota:
 
 
 class PronosticadorLimitado:
-    """Envuelve a un proveedor y consume cuota antes de cada llamada."""
+    """Envuelve a un proveedor y consume cuota antes de cada llamada, sea cual sea el encargo."""
 
     def __init__(self, interno: Pronosticador, cuota: Cuota, clave: str | None = None) -> None:
         self.interno = interno
@@ -112,6 +118,10 @@ class PronosticadorLimitado:
     ) -> RespuestaModelo:
         self.cuota.reservar(self.clave or self.nombre)
         return await self.interno.proponer(solicitud, evidencia, correcciones)
+
+    async def generar(self, sistema: str, texto: str, formato: type[M]) -> Generacion[M]:
+        self.cuota.reservar(self.clave or self.nombre)
+        return await self.interno.generar(sistema, texto, formato)
 
     async def cerrar(self) -> None:
         cerrar = getattr(self.interno, "cerrar", None)

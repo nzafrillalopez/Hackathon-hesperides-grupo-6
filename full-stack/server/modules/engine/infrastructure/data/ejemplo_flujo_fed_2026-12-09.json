@@ -99,6 +99,12 @@
         "severidad": "aviso",
         "mensaje": "Un 37 % de probabilidad de bajada es alto frente a un comunicado que mantiene el rango; conviene citar el párrafo del acta que lo respalda.",
         "source_id": "fed-acta-2026-10-28"
+      },
+      {
+        "tipo": "interpretacion",
+        "severidad": "info",
+        "mensaje": "El 0,3 % es una variación mensual: anualizada ronda el 3,7 %, por encima del objetivo, lo que refuerza no bajar.",
+        "source_id": "bls-cpi-subyacente-2026-10-mensual-20261110"
       }
     ],
     "verificaciones": [
@@ -117,6 +123,8 @@
         "localizador": null
       }
     ],
+    "modelo_revision": "gemini/gemini-3.6-flash",
+    "duracion_ms": 2610.0,
     "estado": "con_observaciones"
   },
   "eventos": [
@@ -148,7 +156,15 @@
       "datos": {
         "direccion": "mantener",
         "cambio_esperado_pb": -10.25,
-        "tiempo_modelo_ms": 5480.0
+        "modelo": "gemini/gemini-3.6-flash",
+        "probabilidad_por_direccion": {
+          "subida": 0.03,
+          "mantener": 0.6,
+          "bajada": 0.37
+        },
+        "probabilidad_extrema": 0.0,
+        "tokens_entrada": 1435,
+        "tokens_salida": 657
       }
     },
     {
@@ -166,8 +182,27 @@
       "instante": "2026-12-08T18:00:14Z",
       "duracion_ms": 2790.0,
       "datos": {
+        "ronda": 1,
         "estado": "con_observaciones",
-        "ida_vuelta_a2a_ms": 2790.0
+        "observaciones": [
+          {
+            "tipo": "coherencia",
+            "severidad": "aviso",
+            "mensaje": "Un 37 % de probabilidad de bajada es alto frente a un comunicado que mantiene el rango; conviene citar el párrafo del acta que lo respalda.",
+            "source_id": "fed-acta-2026-10-28"
+          },
+          {
+            "tipo": "interpretacion",
+            "severidad": "info",
+            "mensaje": "El 0,3 % es una variación mensual: anualizada ronda el 3,7 %, por encima del objetivo, lo que refuerza no bajar.",
+            "source_id": "bls-cpi-subyacente-2026-10-mensual-20261110"
+          }
+        ],
+        "cifras_verificadas": 2,
+        "cifras_citadas": 2,
+        "modelo_revision": "gemini/gemini-3.6-flash",
+        "auditor_ms": 2610.0,
+        "protocolo_ms": 180.0
       }
     },
     {
@@ -176,7 +211,12 @@
       "tipo": "resultado",
       "instante": "2026-12-08T18:00:14Z",
       "duracion_ms": null,
-      "datos": {}
+      "datos": {
+        "estado": "con_observaciones",
+        "rondas": 1,
+        "direccion": "mantener",
+        "cambio_esperado_pb": -10.25
+      }
     }
   ]
 }
