@@ -13,3 +13,13 @@ documentation/
 
 # Metadatos de macOS.
 .DS_Store
+
+# Entornos virtuales, caché de Python y tests.
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Variables de entorno locales.
+.env

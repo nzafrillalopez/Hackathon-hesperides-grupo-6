@@ -10,6 +10,7 @@ from .bls import IPC_SUBYACENTE
 from .paginas import VIGENCIA_DOCUMENTO, Paginas
 
 SERIE_IPC = "CPILFESL"
+# Para obterner infromación macroeconomica histórica de la Fed, se puede usar la API de ALFRED (Archival Federal Reserve Economic Data).
 CSV_ALFRED = "https://alfred.stlouisfed.org/graph/alfredgraph.csv"
 HORA_ALFRED = ZoneInfo("America/Chicago")
 
