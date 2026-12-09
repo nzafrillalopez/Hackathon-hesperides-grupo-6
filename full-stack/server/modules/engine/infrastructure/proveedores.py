@@ -3,7 +3,7 @@
 import os
 from pathlib import Path
 
-from ..application.analista import Pronosticador, PronosticadorEnCadena
+from ..application.analista import Calibrador, Pronosticador, PronosticadorEnCadena
 from ..application.auditor import Auditor, HerramientasAuditoria
 from .cuota import Cuota, PronosticadorLimitado, ruta_cuota
 from .instrucciones import SISTEMA_AUDITOR, mensaje_revision
@@ -20,6 +20,12 @@ POR_DIA = 40
 ESPERA_GEMINI_S = 25.0
 ESPERA_LIGERO_S = 15.0
 PAUSA_S = 120
+# Peso de la distribución del modelo frente a la inercia (repetir la decisión anterior).
+# Se fija con la evaluación histórica (python -m apps.evaluar_historico). Con las mejoras
+# de evidencia, en 2025-2026 mezclar no mejoró el Brier de forma apreciable (0,389 con
+# 0,75 frente a 0,398 sin mezcla) y empeoró el acierto de dirección (71 % frente a 79 %):
+# por defecto no se mezcla. El evento «calibracion» sigue indicando la referencia.
+PESO_MODELO = 1.0
 CLAVES_PROVEEDORES = ("GEMINI_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY")
 
 
@@ -99,6 +105,16 @@ def crear_auditor(herramientas: HerramientasAuditoria) -> Auditor:
     return Auditor(
         herramientas, revisor, sistema_revision=SISTEMA_AUDITOR, mensaje_revision=mensaje_revision
     )
+
+
+def crear_calibrador() -> Calibrador:
+    """CALIBRACION_PESO_MODELO entre 0 y 1; 1 desactiva la mezcla con la inercia."""
+    valor = os.environ.get("CALIBRACION_PESO_MODELO", "").strip()
+    try:
+        peso = float(valor) if valor else PESO_MODELO
+    except ValueError as error:
+        raise ValueError("CALIBRACION_PESO_MODELO debe ser un número entre 0 y 1.") from error
+    return Calibrador(peso)
 
 
 def cargar_entorno(archivo: Path) -> None:

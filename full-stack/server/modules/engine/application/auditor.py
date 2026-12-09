@@ -19,6 +19,7 @@ from modules.data_plane.domain.evidencia import ResultadoEvidencia
 from modules.data_plane.domain.verificacion import AfirmacionCifra, ResultadoVerificacion
 
 from ..domain.dictamen import Dictamen, Observacion, RevisionRazonamiento, SolicitudAuditoria
+from ..domain.lectura import OBJETIVO_INFLACION, lecturas_dudosas
 from ..domain.prevision import PropuestaProbabilistica, problemas_con_evidencia
 from .analista import Generacion, M, ProveedorNoDisponible
 
@@ -89,6 +90,17 @@ class Auditor:
             _observacion_cifra(v) for v in verificaciones if v.estado != "verificada"
         ]
         observaciones += _calibracion(propuesta)
+        observaciones += [
+            Observacion(
+                tipo="interpretacion", severidad="aviso", source_id=dato.source_id,
+                mensaje=(
+                    f"El razonamiento describe la inflación como baja, pero {dato.indicador} "
+                    f"de {dato.periodo} ({dato.valor:g} % mensual) equivale a un {anual:.1f} % "
+                    f"anual, por encima del objetivo del {OBJETIVO_INFLACION:g} %."
+                ),
+            )
+            for dato, anual in lecturas_dudosas(propuesta.razonamiento, evidencia.evidencia)
+        ]
 
         modelo_revision = None
         if self.revisor is not None and self.mensaje_revision is not None:

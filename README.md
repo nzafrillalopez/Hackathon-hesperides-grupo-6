@@ -70,6 +70,19 @@ es público. Sin claves funcionan todos los tests y el auditor (sin revisión po
   de más de 50 pb solo con **al menos dos fuentes** (un dato macro y un documento de la Fed).
 - Si incumple una regla, se le devuelven los problemas y corrige **una vez** con el mismo
   proveedor. Después calcula el impacto de cada escenario con `calcular_sensibilidad`.
+- **Lectura** (`domain/lectura.py`): cada dato mensual en % llega al modelo con su
+  `equivalente_anual_pct`, calculado por el código (0,3 % mensual → 3,7 % anual), y las
+  instrucciones le piden comparar la inflación con el objetivo del 2 % usando ese valor.
+- **Calibración**: las instrucciones recuerdan que la Fed casi nunca sorprende, que busque
+  las señales sobre los próximos pasos y que no prolongue el último movimiento por inercia.
+  Un `Calibrador` puede además mezclar la distribución con la inercia (repetir la decisión
+  anterior) con `CALIBRACION_PESO_MODELO`; por defecto vale 1 (sin mezcla), porque en la
+  evaluación histórica mezclar no mejoró de forma apreciable. El evento `calibracion`
+  registra la distribución del modelo, la referencia y la final.
+
+En modo `hibrido` el MCP aporta, todo con el corte de la solicitud: comunicado y acta
+anteriores de la Fed, IPC subyacente (BLS o, si bloquea, ALFRED) y, de ALFRED en la versión
+de la víspera, empleo no agrícola, tasa de paro, techo del rango objetivo y último cambio.
 
 ### Auditor (`application/auditor.py`, `infrastructure/a2a_auditor.py`)
 
@@ -87,7 +100,9 @@ Estado del dictamen: con algún **grave** queda `rechazado`; con algún **aviso*
 disponible, el dictamen sale igual con una nota informativa.
 
 Ejemplo real: con un razonamiento que leía el IPC subyacente de 0,3 % **mensual** como
-«inflación muy baja», el revisor avisó de que anualizado ronda el 3,6–3,7 %.
+«inflación muy baja», el revisor avisó de que anualizado ronda el 3,6–3,7 %. Esa lectura se
+comprueba también sin modelo: si el razonamiento llama baja a una inflación cuyo
+equivalente anual es de 2,5 % o más, el auditor añade un aviso de `interpretacion`.
 
 El auditor publica su *agent card* en `/.well-known/agent-card.json` (habilidad
 `auditar_propuesta`, entrada y salida JSON) y atiende JSON-RPC en `/a2a`. Si falla o no
@@ -105,6 +120,8 @@ Cadena según las claves del `.env`:
 - Tiempos de espera: 25 s Gemini Flash y 15 s Flash-Lite. Una respuesta normal tarda 4–12 s.
 - **Pausa**: un proveedor que acaba de fallar se salta durante 120 s (`PAUSA_PROVEEDOR_S`), y
   no se le vuelve a esperar en cada llamada. El último de la cadena nunca se salta.
+- **Groq 429**: si pide esperar 20 s o menos (límite de tokens por minuto), espera y reintenta
+  una vez; si la espera es mayor, falla enseguida e indica cuándo vuelve a estar disponible.
 - **Cuota local** por clave compartida: 10 llamadas por hora y 40 al día en cada máquina
   (`GEMINI_MAX_LLAMADAS_*`, `GROQ_MAX_LLAMADAS_*`). Cuenta también las llamadas fallidas.
   Una previsión auditada gasta unas 2 llamadas: propuesta y revisión.
@@ -112,7 +129,8 @@ Cadena según las claves del `.env`:
 ### Eventos e instrumentación (`domain/eventos.py`)
 
 Cada ejecución emite eventos numerados con un `run_id` común: `solicitud`, `evidencia`,
-`respaldo`, `correccion`, `propuesta`, `sensibilidad`, `dictamen`, `resultado` y `error`.
+`respaldo`, `correccion`, `propuesta`, `calibracion`, `sensibilidad`, `dictamen`,
+`resultado` y `error`.
 `propuesta` lleva el modelo, los tokens y el tiempo del modelo. `dictamen` separa la **ida y
 vuelta por A2A** (`duracion_ms`), el **trabajo del auditor** (`auditor_ms`) y su diferencia, el
 **coste del protocolo** (`protocolo_ms`). Hay un flujo completo de ejemplo en
@@ -197,7 +215,41 @@ $env:GEMINI_API_KEY=""; $env:GROQ_API_KEY=""; .\.venv\Scripts\python -m apps.aud
 Muestra `(última hora, último día)` por clave. Si se agota, el analista lo dice en el evento
 `respaldo` y pasa al siguiente proveedor.
 
+## Evaluación histórica
+
+`apps/evaluar_historico.py` predice cada reunión de la Fed de un intervalo **sin ver su
+resultado**: evidencia en modo híbrido con corte la víspera a las 23:59 de Nueva York, y
+compara con lo que pasó (serie DFEDTARU de FRED). Referencias sin modelo: **persistencia**
+(siempre mantener) e **inercia** (repetir la decisión anterior). Brier multiclase: menos es
+mejor.
+
+Groq (`gpt-oss-120b`, entrenado hasta mediados de 2024: no conoce estas decisiones),
+15 reuniones de enero de 2025 a octubre de 2026 (11 sin cambio, 3 bajadas, 1 subida):
+
+| | Acierto de dirección | P(resultado real) | Brier |
+| --- | --- | --- | --- |
+| Analista antes de las mejoras | 67 % | 0,42 | 0,535 |
+| **Analista con las mejoras** | **80 %** | **0,53** | **0,398** |
+| Persistencia | 73 % | 0,73 | 0,533 |
+| Inercia | 73 % | 0,63 | 0,369 |
+
+Las mejoras: documentos de la Fed que se perdían por la URL «fomcpressconf» y por el
+comunicado del marco de política de agosto de 2025; empleo, paro, nivel del tipo y último
+cambio de ALFRED; equivalente anual calculado por el código; pautas de calibración. Sigue
+fallando sobre todo en los giros: la bajada de septiembre de 2025, la subida de septiembre de
+2026 y la pausa de octubre de 2026, cuando el acta anticipaba otra subida.
+
+```powershell
+.\.venv\Scripts\python -m apps.evaluar_historico --proveedor groq --max-llamadas 60
+```
+
+Tarda unos 10 minutos: deja 30 s entre reuniones por el límite de tokens por minuto de
+Groq. `--reanudar` repite solo las que fallaron. El informe, con el detalle de cada reunión y
+la comparación de pesos del calibrador, queda en `full-stack/evals/resultados/`.
+
 ## Pendiente
 
 - Entrada HTTP (`apps/api`) con los eventos en directo (SSE) para la interfaz.
 - Modo «solo LLM», sin evidencia MCP, como línea base de la evaluación.
+- Expectativas de mercado (letras a 3 meses y bono a 2 años) como evidencia.
+- Reintentos en las descargas de ALFRED: un 502 puntual dejó una reunión sin cuatro datos.

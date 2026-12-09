@@ -178,4 +178,6 @@ class IngestaEvidenciaTests(unittest.TestCase):
         self.paginas.clear()
         resultado = self.prueba_mcp("obtener_evidencia", modo="hibrido")
         self.assertEqual(len(resultado["evidencia"]), 4)
-        self.assertEqual(len(resultado["avisos"]), 4)
+        # BLS, comunicado, acta y las cinco series de ALFRED: IPC, empleo, paro, tipo y
+        # último cambio.
+        self.assertEqual(len(resultado["avisos"]), 8)

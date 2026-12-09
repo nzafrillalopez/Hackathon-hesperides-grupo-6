@@ -186,6 +186,49 @@ class GroqTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.evidencia = await evidencia_demo()
 
+    def groq_en_secuencia(self, *respuestas: httpx2.Response):
+        pendientes, esperas = list(respuestas), []
+
+        async def dormir(segundos: float) -> None:
+            esperas.append(segundos)
+
+        cliente = httpx2.AsyncClient(
+            transport=httpx2.MockTransport(lambda peticion: pendientes.pop(0))
+        )
+        groq = PronosticadorGroq(api_key="gsk_prueba", cliente=cliente, dormir=dormir)
+        return groq, esperas, pendientes
+
+    async def test_un_429_por_minuto_espera_lo_que_pide_y_reintenta(self) -> None:
+        bueno = completado(borrador({0: 1.0}).model_dump_json())
+        for cabeceras, espera in (
+            ({"retry-after": "7"}, 7.5),
+            ({"x-ratelimit-reset-tokens": "6.2s"}, 6.7),
+        ):
+            with self.subTest(cabeceras=cabeceras):
+                groq, esperas, pendientes = self.groq_en_secuencia(
+                    httpx2.Response(429, headers=cabeceras), bueno
+                )
+                respuesta = await groq.proponer(solicitud(), self.evidencia, [])
+                await groq.cerrar()
+                self.assertEqual(respuesta.borrador, borrador({0: 1.0}))
+                self.assertEqual((esperas, pendientes), ([espera], []))
+
+    async def test_un_429_largo_o_repetido_no_espera_de_mas(self) -> None:
+        casos = (
+            ((httpx2.Response(429, headers={"x-ratelimit-reset-tokens": "1m30s"}),),
+             "disponible en 90 s", []),
+            ((httpx2.Response(429, headers={"retry-after": "3"}),
+              httpx2.Response(429, headers={"retry-after": "3"})),
+             "también tras esperar", [3.5]),
+        )
+        for respuestas, mensaje, esperado in casos:
+            with self.subTest(mensaje=mensaje):
+                groq, esperas, _ = self.groq_en_secuencia(*respuestas)
+                with self.assertRaisesRegex(ProveedorNoDisponible, mensaje):
+                    await groq.proponer(solicitud(), self.evidencia, [])
+                await groq.cerrar()
+                self.assertEqual(esperas, esperado)
+
     async def test_peticion_con_esquema_estricto_y_respuesta_valida(self) -> None:
         esperado = borrador({0: 0.7, -25: 0.3})
         groq, peticiones = groq_con(completado(esperado.model_dump_json()))

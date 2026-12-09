@@ -16,7 +16,9 @@ from modules.data_plane.domain.evidencia import ResultadoEvidencia
 from modules.data_plane.domain.sensibilidad import ResultadoSensibilidad
 
 from ..domain.eventos import Evento, TipoEvento, instante_utc
+from ..domain.lectura import cambio_reunion_anterior, inercia, mezclar
 from ..domain.prevision import (
+    LIMITE_ORDINARIO_PB,
     BorradorPropuesta,
     Cartera,
     PropuestaProbabilistica,
@@ -195,6 +197,46 @@ def _nombre(pronosticador: object) -> str:
 Emisor = Callable[[Evento], Awaitable[None] | None]
 
 
+class Calibrador:
+    """Mezcla la distribución del modelo con la inercia (repetir la decisión anterior).
+
+    En la evaluación histórica el modelo solo quedó por detrás de esa referencia sin modelo.
+    peso_modelo=1 deja la propuesta del modelo tal cual; 0 la sustituye por la referencia.
+    """
+
+    def __init__(self, peso_modelo: float = 0.5) -> None:
+        if not 0 <= peso_modelo <= 1:
+            raise ValueError("peso_modelo debe estar entre 0 y 1.")
+        self.peso_modelo = peso_modelo
+
+    def aplicar(
+        self, propuesta: PropuestaProbabilistica, evidencia: ResultadoEvidencia
+    ) -> tuple[PropuestaProbabilistica, dict[str, Any]]:
+        anterior = cambio_reunion_anterior(evidencia.evidencia)
+        datos: dict[str, Any] = {
+            "peso_modelo": self.peso_modelo,
+            "cambio_reunion_anterior_pb": anterior,
+            "modelo": _distribucion(propuesta),
+        }
+        if anterior is None or abs(anterior) > LIMITE_ORDINARIO_PB or self.peso_modelo == 1:
+            datos["aplicada"] = False
+            return propuesta, datos
+        referencia = inercia(anterior)
+        calibrada = mezclar(propuesta, referencia, self.peso_modelo)
+        datos |= {
+            "aplicada": True,
+            "referencia": {str(c): p for c, p in referencia.items()},
+            "final": _distribucion(calibrada),
+            "direccion": calibrada.direccion,
+            "cambio_esperado_pb": calibrada.cambio_esperado_pb,
+        }
+        return calibrada, datos
+
+
+def _distribucion(propuesta: PropuestaProbabilistica) -> dict[str, float]:
+    return {str(e.cambio_pb): e.probabilidad for e in propuesta.escenarios}
+
+
 class Traza:
     """Numera los eventos de una ejecución y se los pasa al emisor."""
 
@@ -232,12 +274,14 @@ class Analista:
         herramientas: HerramientasEvidencia,
         pronosticador: Pronosticador,
         intentos: int = 2,
+        calibrador: Calibrador | None = None,
     ) -> None:
         if intentos < 1:
             raise ValueError("El analista necesita al menos un intento.")
         self.herramientas = herramientas
         self.pronosticador = pronosticador
         self.intentos = intentos
+        self.calibrador = calibrador
 
     async def prever(
         self, solicitud: SolicitudPrevision, emitir: Emisor | None = None
@@ -282,6 +326,10 @@ class Analista:
             "tokens_entrada": respuesta.tokens_entrada,
             "tokens_salida": respuesta.tokens_salida,
         }, tiempo_modelo)
+
+        if self.calibrador is not None:
+            propuesta, datos = self.calibrador.aplicar(propuesta, evidencia)
+            await traza("calibracion", datos)
 
         inicio = time.perf_counter()
         cambios = [escenario.cambio_pb for escenario in propuesta.escenarios]

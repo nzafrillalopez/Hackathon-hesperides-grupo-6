@@ -23,7 +23,11 @@ from modules.engine.domain.eventos import Evento
 from modules.engine.domain.prevision import SolicitudPrevision
 from modules.engine.infrastructure.a2a_auditor import ClienteAuditorA2A
 from modules.engine.infrastructure.herramientas_mcp import RAIZ_SERVIDOR, HerramientasMCP
-from modules.engine.infrastructure.proveedores import cargar_entorno, crear_pronosticador
+from modules.engine.infrastructure.proveedores import (
+    cargar_entorno,
+    crear_calibrador,
+    crear_pronosticador,
+)
 
 
 def _argumentos() -> argparse.Namespace:
@@ -64,7 +68,7 @@ async def ejecutar(argumentos: argparse.Namespace) -> int:
     print(f"Proveedores: {pronosticador.nombre}", file=sys.stderr)
     try:
         async with HerramientasMCP() as herramientas:
-            analista = Analista(herramientas, pronosticador)
+            analista = Analista(herramientas, pronosticador, calibrador=crear_calibrador())
             if argumentos.auditor is None:
                 resultado = await analista.prever(solicitud, _mostrar)
             else:
