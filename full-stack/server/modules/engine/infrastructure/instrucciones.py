@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
-from modules.data_plane.domain.evidencia import DatoMacro, DocumentoFed, ResultadoEvidencia
+from modules.data_plane.domain.evidencia import DatoMacro, RegistroEvidencia, ResultadoEvidencia
 
 from ..application.analista import Generacion, M, RespuestaModelo
 from ..domain.lectura import OBJETIVO_INFLACION, equivalente_anual
@@ -20,7 +20,7 @@ from ..domain.prevision import (
     SolicitudPrevision,
 )
 
-_REGISTROS = TypeAdapter(list[DatoMacro | DocumentoFed])
+_REGISTROS = TypeAdapter(list[RegistroEvidencia])
 
 SISTEMA = f"""Eres el analista de tipos de interés de un equipo de tesorería y renta fija.
 Antes de una reunión de política monetaria estimas qué hará el banco central con su tipo
@@ -51,6 +51,10 @@ Cómo leer la evidencia:
   cambio indica cuánto se movió por última vez y desde qué fecha rige: si rige desde el
   día siguiente al último comunicado, ese fue el movimiento de la reunión anterior.
 - El empleo no agrícola es la variación mensual de puestos; la tasa de paro, un nivel.
+- Los registros de tipo "mercado" son probabilidades implícitas en los precios de
+  Polymarket para la reunión indicada en periodo. Úsalas junto con los datos macro y
+  los documentos de la Fed. Si discrepas del mercado, explica qué evidencia pesa más.
+  Interpreta "50 pb o más" y "25 pb o más" como intervalos de magnitud.
 
 Calibración:
 - La Fed casi nunca sorprende: prepara sus movimientos en el comunicado, el acta y las

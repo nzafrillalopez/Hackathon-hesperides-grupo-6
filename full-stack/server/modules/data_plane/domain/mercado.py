@@ -4,8 +4,11 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
+from .evidencia import DatoMercado
+
 
 DireccionMercado = Literal["bajada", "mantener", "subida"]
+PREFIJO_POLYMARKET = "polymarket-"
 
 
 class EscenarioMercado(BaseModel):
@@ -30,20 +33,23 @@ class ExpectativaMercado(BaseModel):
             raise ValueError("Las probabilidades implícitas deben sumar 1.")
         return self
 
-    @property
-    def probabilidad_por_direccion(self) -> dict[DireccionMercado, float]:
-        totales: dict[DireccionMercado, float] = {"bajada": 0.0, "mantener": 0.0, "subida": 0.0}
-        for escenario in self.escenarios:
-            totales[escenario.direccion] += escenario.probabilidad_implicita
-        return totales
+    def registros(self) -> list[DatoMercado]:
+        return [
+            DatoMercado(
+                source_id=f"{self.source_id}-{escenario.contrato.lower().replace('+', '-plus').replace(' ', '-')}",
+                indicador=f"Probabilidad implícita de Polymarket de {_descripcion(escenario)}",
+                periodo=self.fecha_reunion.isoformat(), unidad="%",
+                valor=round(escenario.probabilidad_implicita * 100, 4),
+                fecha_publicacion=escenario.observado_en, url=self.url,
+                localizador=f"Contrato «{escenario.contrato}», probabilidad normalizada",
+            )
+            for escenario in self.escenarios
+        ]
 
 
-class ResultadoMercado(BaseModel):
-    proveedor: Literal["Polymarket"] = "Polymarket"
-    fecha_reunion: date
-    as_of: AwareDatetime
-    estado: Literal["disponible", "cache", "no_disponible"]
-    expectativa: ExpectativaMercado | None = None
-    probabilidad_por_direccion: dict[DireccionMercado, float] | None = None
-    antiguedad_segundos: float | None = None
-    aviso: str | None = None
+def _descripcion(escenario: EscenarioMercado) -> str:
+    if escenario.direccion == "mantener":
+        return "que la Fed mantenga el tipo"
+    magnitud = escenario.contrato.split()[0]
+    intervalo = " o más" if magnitud.endswith("+") else ""
+    return f"una {escenario.direccion} de {magnitud.rstrip('+')} pb{intervalo}"

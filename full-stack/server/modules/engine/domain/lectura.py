@@ -11,7 +11,7 @@ import re
 from collections.abc import Iterable
 from datetime import date, timedelta
 
-from modules.data_plane.domain.evidencia import DatoMacro, DocumentoFed
+from modules.data_plane.domain.evidencia import DatoMacro, DocumentoFed, RegistroEvidencia
 
 from .prevision import LIMITE_ORDINARIO_PB, Escenario, PropuestaProbabilistica
 
@@ -22,9 +22,6 @@ UMBRAL_LECTURA_BAJA = 2.5
 ULTIMO_CAMBIO = "Último cambio del techo del rango objetivo"
 # El nuevo techo rige al día siguiente de la decisión (o pocos días después).
 DIAS_ENTRADA_EN_VIGOR = 3
-
-Registro = DatoMacro | DocumentoFed
-
 
 def equivalente_anual(dato: DatoMacro) -> float | None:
     """Tasa anual compuesta de una variación mensual en %, o None si no aplica."""
@@ -42,7 +39,7 @@ _LA_LLAMA_BAJA = re.compile(
 
 
 def lecturas_dudosas(
-    razonamiento: str, evidencia: Iterable[Registro]
+    razonamiento: str, evidencia: Iterable[RegistroEvidencia]
 ) -> list[tuple[DatoMacro, float]]:
     """Datos de inflación mensual altos en términos anuales que el razonamiento llama bajos."""
     altos = [
@@ -61,7 +58,7 @@ def lecturas_dudosas(
     return []
 
 
-def cambio_reunion_anterior(evidencia: Iterable[Registro]) -> int | None:
+def cambio_reunion_anterior(evidencia: Iterable[RegistroEvidencia]) -> int | None:
     """Lo que decidió la reunión anterior, en pb, o None si la evidencia no lo permite saber.
 
     Se cruza la fecha del último comunicado con la entrada en vigor del último cambio del

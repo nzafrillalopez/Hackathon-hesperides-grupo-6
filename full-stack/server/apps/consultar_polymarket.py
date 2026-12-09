@@ -17,15 +17,17 @@ async def consultar(reunion: date, corte: datetime) -> int:
         servidor = servidor_stdio()
         servidor.env = {**(servidor.env or {}), "DATA_PLANE_CACHE": str(Path(cache) / "fuentes.sqlite3")}
         async with Client(servidor) as cliente:
-            respuesta = await cliente.call_tool("obtener_expectativa_mercado", {
+            respuesta = await cliente.call_tool("obtener_evidencia", {
                 "banco": "Fed", "fecha_reunion": reunion.isoformat(), "as_of": corte.isoformat(),
+                "modo": "hibrido",
             })
 
     if respuesta.is_error or respuesta.structured_content is None:
         raise SystemExit(" ".join(getattr(bloque, "text", "") for bloque in respuesta.content))
     datos = respuesta.structured_content
+    datos["evidencia"] = [registro for registro in datos["evidencia"] if registro["tipo"] == "mercado"]
     print(json.dumps(datos, ensure_ascii=False, indent=2))
-    return int(datos["estado"] == "no_disponible")
+    return int(not datos["evidencia"])
 
 
 def main() -> None:

@@ -45,40 +45,45 @@ class PolymarketTests(unittest.TestCase):
 
     def test_descubre_la_fecha_en_las_reglas_y_filtra_cotizaciones_posteriores(self) -> None:
         resultado = self.consultar()
-        self.assertEqual(resultado.estado, "disponible")
-        self.assertEqual(resultado.expectativa.url, f"https://polymarket.com/event/{self.slug}")
-        self.assertEqual(resultado.expectativa.escenarios[0].contrato, "50+ bps decrease")
-        self.assertEqual(resultado.expectativa.escenarios[-1].precio, 0.62)
-        self.assertAlmostEqual(resultado.probabilidad_por_direccion["subida"], 0.62 / 0.99)
-        self.assertEqual(resultado.antiguedad_segundos, 30)
-        self.assertTrue(all(e.observado_en <= self.corte for e in resultado.expectativa.escenarios))
+        self.assertFalse(resultado.avisos)
+        self.assertEqual(len(resultado.evidencia), 3)
+        bajada, pausa, subida = resultado.evidencia
+        self.assertIn("50 pb o más", bajada.indicador)
+        self.assertIn("mantenga el tipo", pausa.indicador)
+        self.assertEqual(subida.url, f"https://polymarket.com/event/{self.slug}")
+        self.assertEqual(subida.valor, round(0.62 / 0.99 * 100, 4))
+        self.assertEqual(subida.fecha_publicacion, self.corte - timedelta(seconds=30))
+        self.assertTrue(all(e.fecha_publicacion <= self.corte for e in resultado.evidencia))
         self.api.assert_called_with(HISTORICO, {
             "markets": ["1", "2", "3"], "start_ts": int(self.corte.timestamp()) - 3600,
             "end_ts": int(self.corte.timestamp()), "fidelity": 1,
         })
 
     def test_cache_solo_usa_observaciones_elegibles_para_el_corte(self) -> None:
-        self.assertEqual(self.consultar().estado, "disponible")
+        inicial = self.consultar()
+        self.assertTrue(inicial.evidencia)
         self.api.reset_mock()
         self.api.side_effect = FuenteNoDisponible("Polymarket no responde.")
-        self.assertEqual(self.consultar().estado, "cache")
+        self.assertEqual(self.consultar(), inicial)
         self.api.assert_not_called()
         respaldo = self.consultar(timedelta(minutes=5))
-        self.assertEqual(respaldo.estado, "cache")
-        self.assertEqual(respaldo.antiguedad_segundos, 330)
-        self.assertEqual(respaldo.aviso, "Polymarket no responde.")
-        self.assertEqual(self.consultar(timedelta(minutes=-1)).estado, "no_disponible")
-        self.assertEqual(self.consultar(timedelta(hours=2)).estado, "no_disponible")
+        self.assertEqual(respaldo.evidencia, inicial.evidencia)
+        self.assertIn("Polymarket no responde.", respaldo.avisos[0])
+        self.assertFalse(self.consultar(timedelta(minutes=-1)).evidencia)
+        self.assertFalse(self.consultar(timedelta(hours=2)).evidencia)
+
+        self.api.reset_mock()
+        self.assertEqual(self.consultar(timedelta(minutes=5)).evidencia, respaldo.evidencia)
+        self.api.assert_not_called()
 
     def test_un_contrato_sin_cotizacion_deja_la_expectativa_indisponible(self) -> None:
         self.omitir_token = True
         resultado = self.consultar()
-        self.assertEqual(resultado.estado, "no_disponible")
-        self.assertIsNone(resultado.expectativa)
-        self.assertIn("todos los contratos", resultado.aviso)
+        self.assertFalse(resultado.evidencia)
+        self.assertIn("todos los contratos", resultado.avisos[0])
 
     def test_solicita_un_corte_previo_al_anuncio(self) -> None:
         resultado = self.consultar(timedelta(hours=14, minutes=1))
-        self.assertEqual(resultado.estado, "no_disponible")
-        self.assertIn("anuncio", resultado.aviso)
+        self.assertFalse(resultado.evidencia)
+        self.assertIn("anuncio", resultado.avisos[0])
         self.api.assert_not_called()

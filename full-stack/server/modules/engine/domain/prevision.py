@@ -11,7 +11,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
-from modules.data_plane.domain.evidencia import ConsultaEvidencia, DatoMacro, DocumentoFed
+from modules.data_plane.domain.evidencia import (
+    ConsultaEvidencia, DatoMacro, DatoMercado, DocumentoFed, RegistroEvidencia,
+)
 from modules.data_plane.domain.sensibilidad import ResultadoSensibilidad
 from modules.data_plane.domain.verificacion import AfirmacionCifra
 
@@ -213,7 +215,7 @@ class BorradorPropuesta(BaseModel):
 
 
 def problemas_con_evidencia(
-    propuesta: PropuestaProbabilistica, evidencia: Iterable[DatoMacro | DocumentoFed]
+    propuesta: PropuestaProbabilistica, evidencia: Iterable[RegistroEvidencia]
 ) -> list[str]:
     """Reglas que dependen de la evidencia recibida del MCP para el mismo corte.
 
@@ -228,9 +230,9 @@ def problemas_con_evidencia(
         if source_id not in registros
     ]
     problemas += [
-        f"La cifra citada {cifra.source_id} no es un dato macro de la evidencia."
+        f"La cifra citada {cifra.source_id} no es un dato numérico de la evidencia."
         for cifra in propuesta.cifras_citadas
-        if not isinstance(registros.get(cifra.source_id), DatoMacro)
+        if not isinstance(registros.get(cifra.source_id), (DatoMacro, DatoMercado))
     ]
     if propuesta.justificacion_extrema:
         respaldo = [registros.get(s) for s in propuesta.justificacion_extrema]
