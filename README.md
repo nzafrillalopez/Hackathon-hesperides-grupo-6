@@ -1,1 +1,255 @@
-# Hackathon-hesp-rides---grupo-6
+# Equipo 6 · Predicción de tipos
+
+Ayuda a un gestor de tesorería o renta fija a evaluar un escenario de tipos antes de una
+reunión de banco central (la demo empieza con la Fed). El sistema:
+
+1. Reúne **evidencia oficial publicada antes de un corte** (`as_of`) mediante un servidor MCP:
+   comunicados y actas de la Fed y datos macro del BLS.
+2. Un **agente analista** propone una **distribución de probabilidad** sobre el cambio del
+   tipo de referencia (−100 … +100 pb en pasos de 25) y calcula el impacto sobre la cartera.
+3. Un **agente auditor** recibe la propuesta por **A2A**, verifica cada cifra contra su fuente
+   y revisa el razonamiento, y publica un **dictamen**. Si rechaza, el analista corrige una vez.
+
+Reparto y contrato de integración: [`full-stack/AGENTS.md`](full-stack/AGENTS.md).
+
+```text
+full-stack/server/
+├── apps/
+│   ├── data_mcp.py        Servidor MCP de evidencia (Néstor)
+│   ├── analista.py        Analista por terminal; con --auditor, flujo completo
+│   ├── auditor.py         Auditor como servidor A2A
+│   └── medir_a2a.py       Medición: reutilizar conexión frente a abrir una por petición
+├── modules/
+│   ├── data_plane/        Evidencia, verificación de cifras, sensibilidad (Néstor)
+│   └── engine/            Analista, auditor, A2A y proveedores de modelos (Diego)
+│       ├── domain/            Contratos: prevision.py, dictamen.py, eventos.py
+│       ├── application/       Casos de uso: analista.py, auditor.py, coordinador.py
+│       └── infrastructure/    MCP, A2A, Gemini/Groq/Claude, cuota local
+└── tests/
+```
+
+## Puesta en marcha
+
+Python 3.12. Todo se ejecuta desde `full-stack/server`.
+
+```powershell
+cd full-stack/server
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements.txt     # macOS/Linux: .venv/bin/python
+Copy-Item .env.example .env                                  # macOS/Linux: cp .env.example .env
+```
+
+En PowerShell la ruta necesita `.\` delante: sin él, `.venv\Scripts\python` da el error
+«El módulo '.venv' no pudo cargarse». Para activar el entorno y escribir solo `python`:
+`.\.venv\Scripts\Activate.ps1` (si lo bloquea la política de ejecución, una vez:
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`).
+
+Rellena `GEMINI_API_KEY` y `GROQ_API_KEY` en `.env` con las claves del equipo, que se piden
+por **mensaje privado**. El `.env` está en `.gitignore`: **nunca subas una clave**, el repositorio
+es público. Sin claves funcionan todos los tests y el auditor (sin revisión por modelo).
+
+## Cómo funciona el motor
+
+```text
+                 MCP (stdio)                           A2A (JSON-RPC sobre HTTP)
+ SolicitudPrevision ─► Analista ─► PropuestaProbabilistica ─► Auditor ─► Dictamen
+                    │  obtener_evidencia                    │  obtener_evidencia (su propia sesión)
+                    │  modelo (Gemini → Groq → Claude)       │  verificar_cifra por cada cifra citada
+                    │  reglas + 1 corrección                 │  reglas de referencias y extremos
+                    │  calcular_sensibilidad                 │  revisión del razonamiento (modelo)
+                    └──────────── si «rechazado»: nueva propuesta con las observaciones graves
+```
+
+### Analista (`application/analista.py`)
+
+- Pide la evidencia al MCP con el corte de la solicitud. Sin evidencia, no llama al modelo.
+- El modelo **solo propone** escenarios, probabilidades, referencias, cifras citadas y
+  razonamiento, con salida estructurada (esquema JSON estricto). Todo lo demás es código.
+- Reglas (`domain/prevision.py`): probabilidades que suman 1, escenarios sin repetir, cada
+  referencia en la evidencia, cada cifra citada de un dato macro referenciado, y movimientos
+  de más de 50 pb solo con **al menos dos fuentes** (un dato macro y un documento de la Fed).
+- Si incumple una regla, se le devuelven los problemas y corrige **una vez** con el mismo
+  proveedor. Después calcula el impacto de cada escenario con `calcular_sensibilidad`.
+- **Lectura** (`domain/lectura.py`): cada dato mensual en % llega al modelo con su
+  `equivalente_anual_pct`, calculado por el código (0,3 % mensual → 3,7 % anual), y las
+  instrucciones le piden comparar la inflación con el objetivo del 2 % usando ese valor.
+- **Calibración**: las instrucciones recuerdan que la Fed casi nunca sorprende, que busque
+  las señales sobre los próximos pasos y que no prolongue el último movimiento por inercia.
+  Un `Calibrador` puede además mezclar la distribución con la inercia (repetir la decisión
+  anterior) con `CALIBRACION_PESO_MODELO`; por defecto vale 1 (sin mezcla), porque en la
+  evaluación histórica mezclar no mejoró de forma apreciable. El evento `calibracion`
+  registra la distribución del modelo, la referencia y la final.
+
+En modo `hibrido` el MCP aporta, todo con el corte de la solicitud: comunicado y acta
+anteriores de la Fed, IPC subyacente (BLS o, si bloquea, ALFRED) y, de ALFRED en la versión
+de la víspera, empleo no agrícola, tasa de paro, techo del rango objetivo y último cambio.
+
+### Auditor (`application/auditor.py`, `infrastructure/a2a_auditor.py`)
+
+| Comprobación | Cómo | Severidad máxima |
+| --- | --- | --- |
+| Cifras citadas | `verificar_cifra` del MCP: valor, unidad, periodo, base de comparación | grave |
+| Referencias | existen en la evidencia del corte, que el auditor vuelve a pedir | grave |
+| Escenarios extremos | dos fuentes distintas: dato macro y documento de la Fed | grave |
+| Calibración | ≥ 95 % en un escenario, o más del 50 % en movimientos extremos | aviso |
+| Razonamiento | un modelo revisa interpretación, coherencia y calibración | aviso |
+
+Estado del dictamen: con algún **grave** queda `rechazado`; con algún **aviso**,
+`con_observaciones`; si no, `aprobado`. Lo deduce el contrato, no el modelo. El revisor
+**nunca puede rechazar**: un error suyo no bloquea una propuesta correcta. Si no hay modelo
+disponible, el dictamen sale igual con una nota informativa.
+
+Ejemplo real: con un razonamiento que leía el IPC subyacente de 0,3 % **mensual** como
+«inflación muy baja», el revisor avisó de que anualizado ronda el 3,6–3,7 %. Esa lectura se
+comprueba también sin modelo: si el razonamiento llama baja a una inflación cuyo
+equivalente anual es de 2,5 % o más, el auditor añade un aviso de `interpretacion`.
+
+El auditor publica su *agent card* en `/.well-known/agent-card.json` (habilidad
+`auditar_propuesta`, entrada y salida JSON) y atiende JSON-RPC en `/a2a`. Si falla o no
+responde, la propuesta se entrega con estado `no_auditado`.
+
+### Modelos, respaldo y cuota (`infrastructure/proveedores.py`)
+
+Cadena según las claves del `.env`:
+**Gemini 3.5 Flash → Gemini 3.5 Flash-Lite → Groq (gpt-oss-120b) → Claude** (solo con
+`ANTHROPIC_API_KEY`, que es de pago). El revisor del auditor usa la misma cadena.
+
+- Solo se pasa al siguiente si el proveedor **no está disponible** (clave, cuota, 429/503,
+  tiempo agotado, respuesta cortada). Una propuesta que incumple reglas se corrige, no se
+  cambia de proveedor.
+- Tiempos de espera: 25 s Gemini Flash y 15 s Flash-Lite. Una respuesta normal tarda 4–12 s.
+- **Pausa**: un proveedor que acaba de fallar se salta durante 120 s (`PAUSA_PROVEEDOR_S`), y
+  no se le vuelve a esperar en cada llamada. El último de la cadena nunca se salta.
+- **Groq 429**: si pide esperar 20 s o menos (límite de tokens por minuto), espera y reintenta
+  una vez; si la espera es mayor, falla enseguida e indica cuándo vuelve a estar disponible.
+- **Cuota local** por clave compartida: 10 llamadas por hora y 40 al día en cada máquina
+  (`GEMINI_MAX_LLAMADAS_*`, `GROQ_MAX_LLAMADAS_*`). Cuenta también las llamadas fallidas.
+  Una previsión auditada gasta unas 2 llamadas: propuesta y revisión.
+
+### Eventos e instrumentación (`domain/eventos.py`)
+
+Cada ejecución emite eventos numerados con un `run_id` común: `solicitud`, `evidencia`,
+`respaldo`, `correccion`, `propuesta`, `calibracion`, `sensibilidad`, `dictamen`,
+`resultado` y `error`.
+`propuesta` lleva el modelo, los tokens y el tiempo del modelo. `dictamen` separa la **ida y
+vuelta por A2A** (`duracion_ms`), el **trabajo del auditor** (`auditor_ms`) y su diferencia, el
+**coste del protocolo** (`protocolo_ms`). Hay un flujo completo de ejemplo en
+`modules/engine/infrastructure/data/ejemplo_flujo_fed_2026-12-09.json`.
+
+**Reutilizar la conexión con el auditor frente a abrir una por petición** (30 auditorías en
+local, auditor sin modelo para aislar el protocolo, `apps/medir_a2a.py`):
+
+| Modo | Mediana ida y vuelta | Coste del protocolo |
+| --- | --- | --- |
+| Reutilizar conexión y *agent card* | 23 ms | 9 ms |
+| Abrir conexión y pedir la *agent card* cada vez | 264 ms | 252 ms |
+
+## Pruebas por terminal
+
+Todo desde `full-stack/server`. En PowerShell, `.\.venv\Scripts\python` (con `.\` delante, o activa el
+entorno con `.\.venv\Scripts\Activate.ps1` y usa `python`); en macOS/Linux,
+`.venv/bin/python`. Los pasos 1 y 6 no gastan cuota; el resto, unas 2 llamadas por ejecución.
+
+**1. Tests automáticos** (unos 15 s, sin red ni modelos):
+
+```powershell
+.\.venv\Scripts\python -m pytest -q
+```
+
+Esperado: `99 passed, 3 skipped`. Los 3 saltados llaman a modelos reales.
+
+**2. Tests con modelos reales** (analista con Groq y revisor con la lectura equivocada del IPC;
+el de Claude se salta si no hay `ANTHROPIC_API_KEY`):
+
+```powershell
+$env:ANALISTA_EN_VIVO="1"; .\.venv\Scripts\python -m pytest -s -k "EnVivo" ; Remove-Item Env:ANALISTA_EN_VIVO
+```
+
+**3. Solo el analista**, sin auditor:
+
+```powershell
+.\.venv\Scripts\python -m apps.analista --reunion 2026-12-09 --as-of 2026-12-08T23:59:00-05:00 --valor 10000000 --duracion 6.5
+```
+
+Los eventos salen uno por línea (stderr) y la propuesta en JSON al final (stdout).
+
+**4. Flujo completo por A2A**, con dos terminales:
+
+```powershell
+# Terminal A: el auditor
+.\.venv\Scripts\python -m apps.auditor --puerto 8001
+
+# Terminal B: el analista enviando la propuesta al auditor
+.\.venv\Scripts\python -m apps.analista --reunion 2026-12-09 --as-of 2026-12-08T23:59:00-05:00 --valor 10000000 --duracion 6.5 --auditor http://127.0.0.1:8001
+```
+
+Esperado: eventos `solicitud → evidencia → propuesta → sensibilidad → dictamen → resultado`
+y un JSON con `propuesta`, `dictamen`, `estado` y `rondas`. Se puede ver la *agent card* en
+`http://127.0.0.1:8001/.well-known/agent-card.json`. La primera ejecución tarda unos 20 s más
+por el arranque en frío de Python y del servidor MCP; el flujo en sí, unos 10–15 s.
+
+**5. Casos de fallo**, en la terminal B:
+
+| Caso | Cómo | Esperado |
+| --- | --- | --- |
+| Gemini no disponible | `$env:GEMINI_API_KEY="mala"` y repetir el paso 4. Luego `Remove-Item Env:GEMINI_API_KEY` | evento `respaldo` con los dos fallos de Gemini y la respuesta de Groq |
+| Auditor caído | cerrar la terminal A y repetir el paso 4 | `dictamen` con `estado: no_disponible` y resultado `no_auditado` |
+| Abrir conexión por petición | añadir `--abrir-por-peticion` al paso 4 | mismo resultado; `protocolo_ms` algo mayor |
+| Rechazo y corrección | no se puede forzar con un modelo real | lo cubre `FlujoCompletoTests` en el paso 1 |
+
+**6. Comparación de conexiones** (sin cuota: el auditor arranca sin claves):
+
+```powershell
+# Terminal A
+$env:GEMINI_API_KEY=""; $env:GROQ_API_KEY=""; .\.venv\Scripts\python -m apps.auditor --puerto 8001
+# Terminal B
+.\.venv\Scripts\python -m apps.medir_a2a --auditor http://127.0.0.1:8001 --veces 30
+```
+
+**Cuota gastada en esta máquina:**
+
+```powershell
+.\.venv\Scripts\python -c "from modules.engine.infrastructure.cuota import Cuota, ruta_cuota; c = Cuota(ruta_cuota(), 10, 40); print({p: c.usadas(p) for p in ('gemini', 'groq')})"
+```
+
+Muestra `(última hora, último día)` por clave. Si se agota, el analista lo dice en el evento
+`respaldo` y pasa al siguiente proveedor.
+
+## Evaluación histórica
+
+`apps/evaluar_historico.py` predice cada reunión de la Fed de un intervalo **sin ver su
+resultado**: evidencia en modo híbrido con corte la víspera a las 23:59 de Nueva York, y
+compara con lo que pasó (serie DFEDTARU de FRED). Referencias sin modelo: **persistencia**
+(siempre mantener) e **inercia** (repetir la decisión anterior). Brier multiclase: menos es
+mejor.
+
+Groq (`gpt-oss-120b`, entrenado hasta mediados de 2024: no conoce estas decisiones),
+15 reuniones de enero de 2025 a octubre de 2026 (11 sin cambio, 3 bajadas, 1 subida):
+
+| | Acierto de dirección | P(resultado real) | Brier |
+| --- | --- | --- | --- |
+| Analista antes de las mejoras | 67 % | 0,42 | 0,535 |
+| **Analista con las mejoras** | **80 %** | **0,53** | **0,398** |
+| Persistencia | 73 % | 0,73 | 0,533 |
+| Inercia | 73 % | 0,63 | 0,369 |
+
+Las mejoras: documentos de la Fed que se perdían por la URL «fomcpressconf» y por el
+comunicado del marco de política de agosto de 2025; empleo, paro, nivel del tipo y último
+cambio de ALFRED; equivalente anual calculado por el código; pautas de calibración. Sigue
+fallando sobre todo en los giros: la bajada de septiembre de 2025, la subida de septiembre de
+2026 y la pausa de octubre de 2026, cuando el acta anticipaba otra subida.
+
+```powershell
+.\.venv\Scripts\python -m apps.evaluar_historico --proveedor groq --max-llamadas 60
+```
+
+Tarda unos 10 minutos: deja 30 s entre reuniones por el límite de tokens por minuto de
+Groq. `--reanudar` repite solo las que fallaron. El informe, con el detalle de cada reunión y
+la comparación de pesos del calibrador, queda en `full-stack/evals/resultados/`.
+
+## Pendiente
+
+- Entrada HTTP (`apps/api`) con los eventos en directo (SSE) para la interfaz.
+- Modo «solo LLM», sin evidencia MCP, como línea base de la evaluación.
+- Expectativas de mercado (letras a 3 meses y bono a 2 años) como evidencia.
+- Reintentos en las descargas de ALFRED: un 502 puntual dejó una reunión sin cuatro datos.

@@ -9,7 +9,8 @@ from ..domain.evidencia import ConsultaEvidencia, DocumentoFed, FuenteNoDisponib
 from .paginas import VIGENCIA_DOCUMENTO, VIGENCIA_INDICE, Paginas
 
 CALENDARIO_FOMC = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
-RUTA_CONFERENCIA = re.compile(r"/monetarypolicy/fomcpresconf(\d{8})\.htm", re.I)
+# La Fed escribe «fomcpresconf» hasta 2025 y «fomcpressconf» desde enero de 2026.
+RUTA_CONFERENCIA = re.compile(r"/monetarypolicy/fomcpres+conf(\d{8})\.htm", re.I)
 RUTAS_DOCUMENTO = {
     "acta": re.compile(r"/monetarypolicy/fomcminutes(\d{8})\.htm", re.I),
     "comunicado": re.compile(r"/newsevents/pressreleases/monetary(\d{8})a\.htm", re.I),
@@ -95,7 +96,9 @@ def documento_fed(
             continue
         conferencia_url = conferencias.get(reunion)
         if conferencia_url is None:
-            raise FuenteNoDisponible("Falta la página oficial con la fecha y hora de publicación.")
+            # Sin rueda de prensa no es una reunión de decisión (p. ej. el comunicado del
+            # marco de política del 22-08-2025): se sigue con el documento anterior.
+            continue
         url = documentos[reunion]
         publicado = _fecha_publicacion(paginas.obtener(conferencia_url, VIGENCIA_INDICE), url)
         if publicado > consulta.as_of:

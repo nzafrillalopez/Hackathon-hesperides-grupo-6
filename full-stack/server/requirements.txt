@@ -1,2 +1,6 @@
 beautifulsoup4>=4.13,<5
 mcp>=2.3,<3
+pydantic>=2.10,<3
+anthropic>=2.18,<3
+a2a-sdk[http-server]>=1.4,<2
+uvicorn>=0.30

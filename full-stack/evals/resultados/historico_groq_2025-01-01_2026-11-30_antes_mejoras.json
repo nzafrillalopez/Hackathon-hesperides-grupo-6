@@ -1,0 +1,804 @@
+{
+  "generado": "2026-12-09T05:15:19-05:00",
+  "proveedor": "groq",
+  "intervalo": [
+    "2025-01-01",
+    "2026-11-30"
+  ],
+  "resumen": {
+    "analista": {
+      "n": 15,
+      "acierto_direccion": 0.667,
+      "prob_real_media": 0.423,
+      "brier_medio": 0.535,
+      "log_medio": 0.912,
+      "error_esperado_medio_pb": 11.22
+    },
+    "persistencia": {
+      "n": 15,
+      "acierto_direccion": 0.733,
+      "prob_real_media": 0.733,
+      "brier_medio": 0.533,
+      "log_medio": 1.228,
+      "error_esperado_medio_pb": 6.67
+    },
+    "inercia": {
+      "n": 15,
+      "acierto_direccion": 0.733,
+      "prob_real_media": 0.627,
+      "brier_medio": 0.369,
+      "log_medio": 0.631,
+      "error_esperado_medio_pb": 6.67
+    }
+  },
+  "resumen_por_anio": {
+    "2025": {
+      "analista": {
+        "n": 8,
+        "acierto_direccion": 0.75,
+        "prob_real_media": 0.456,
+        "brier_medio": 0.466,
+        "log_medio": 0.815,
+        "error_esperado_medio_pb": 10.31
+      },
+      "persistencia": {
+        "n": 8,
+        "acierto_direccion": 0.625,
+        "prob_real_media": 0.625,
+        "brier_medio": 0.75,
+        "log_medio": 1.727,
+        "error_esperado_medio_pb": 9.38
+      },
+      "inercia": {
+        "n": 8,
+        "acierto_direccion": 0.875,
+        "prob_real_media": 0.662,
+        "brier_medio": 0.3,
+        "log_medio": 0.555,
+        "error_esperado_medio_pb": 5.62
+      }
+    },
+    "2026": {
+      "analista": {
+        "n": 7,
+        "acierto_direccion": 0.571,
+        "prob_real_media": 0.386,
+        "brier_medio": 0.615,
+        "log_medio": 1.022,
+        "error_esperado_medio_pb": 12.25
+      },
+      "persistencia": {
+        "n": 7,
+        "acierto_direccion": 0.857,
+        "prob_real_media": 0.857,
+        "brier_medio": 0.286,
+        "log_medio": 0.658,
+        "error_esperado_medio_pb": 3.57
+      },
+      "inercia": {
+        "n": 7,
+        "acierto_direccion": 0.571,
+        "prob_real_media": 0.586,
+        "brier_medio": 0.449,
+        "log_medio": 0.718,
+        "error_esperado_medio_pb": 7.86
+      }
+    }
+  },
+  "reuniones": [
+    {
+      "reunion": "2025-01-29",
+      "real_pb": 0,
+      "as_of": "2025-01-28T23:59:00-05:00",
+      "persistencia": {
+        "acierto_direccion": true,
+        "prob_real": 1.0,
+        "brier": 0.0,
+        "log": -0.0,
+        "error_esperado_pb": 0.0
+      },
+      "inercia": {
+        "acierto_direccion": true,
+        "prob_real": 0.8,
+        "brier": 0.06,
+        "log": 0.2231,
+        "error_esperado_pb": 0.0
+      },
+      "analista": {
+        "acierto_direccion": false,
+        "prob_real": 0.35,
+        "brier": 0.695,
+        "log": 1.0498,
+        "error_esperado_pb": 8.75
+      },
+      "distribucion": {
+        "-25": 0.5,
+        "0": 0.35,
+        "25": 0.15
+      },
+      "cambio_esperado_pb": -8.75,
+      "modelo": "groq/openai/gpt-oss-120b",
+      "tokens": 3664,
+      "correcciones": 0,
+      "dictamen": "aprobado",
+      "observaciones": [],
+      "evidencia": [
+        "fed-comunicado-2024-12-18",
+        "fed-acta-2024-12-18",
+        "alfred-cpilfesl-2024-12-mensual-20250127"
+      ],
+      "razonamiento": "El comunicado del FOMC del 18‑dic‑2024 muestra que la Fed redujo la tasa en 25 pb, y en las actas se indica que, aunque algunos participantes prefieren mantener la tasa, la mayoría considera apropiada una nueva reducción moderada. El IPC subyacente de diciembre 2024 quedó en 0,2 % mensual, señal de inflación muy contenida, lo que respalda la posibilidad de continuar la política de easing. Sin embargo, la incertidumbre sobre la persistencia de la inflación y la existencia de voces que prefieren la espera introducen riesgo de que la reunión del 29‑ene‑2025 resulte en una decisión de no cambio o incluso un ligero aumento. Por eso asignamos 0,5 a un recorte de 25 pb, 0,35 a mantener la tasa y 0,15 a un aumento de 25 pb.",
+      "segundos": 10.4,
+      "avisos_evidencia": [
+        "IPC subyacente del BLS: La fuente oficial devolvió HTTP 403."
+      ]
+    },
+    {
+      "reunion": "2025-03-19",
+      "real_pb": 0,
+      "as_of": "2025-03-18T23:59:00-04:00",
+      "persistencia": {
+        "acierto_direccion": true,
+        "prob_real": 1.0,
+        "brier": 0.0,
+        "log": -0.0,
+        "error_esperado_pb": 0.0
+      },
+      "inercia": {
+        "acierto_direccion": true,
+        "prob_real": 0.8,
+        "brier": 0.06,
+        "log": 0.2231,
+        "error_esperado_pb": 0.0
+      },
+      "analista": {
+        "acierto_direccion": true,
+        "prob_real": 0.55,
+        "brier": 0.305,
+        "log": 0.5978,
+        "error_esperado_pb": 11.25
+      },
+      "distribucion": {
+        "-50": 0.1,
+        "-25": 0.3,
+        "0": 0.55,
+        "25": 0.05
+      },
+      "cambio_esperado_pb": -11.25,
+      "modelo": "groq/openai/gpt-oss-120b",
+      "tokens": 3482,
+      "correcciones": 0,
+      "dictamen": "aprobado",
+      "observaciones": [],
+      "evidencia": [
+        "fed-comunicado-2025-01-29",
+        "fed-acta-2025-01-29",
+        "alfred-cpilfesl-2025-02-mensual-20250317"
+      ],
+      "razonamiento": "El comunicado y el acta del FOMC de enero indican que la Fed mantiene la tasa en 4.25‑4.50% y solo considerará ajustes tras observar mayor progreso en la inflación. El dato de inflación subyacente de febrero muestra una variación mensual de 0.2%, lo que sugiere una tasa anual cercana al objetivo del 2%. Ante esta mezcla de señales, la probabilidad más alta se asigna a que la tasa se mantenga sin cambios, con una posibilidad moderada de recorte de 25‑50 puntos básicos si la inflación sigue desacelerándose, y una baja probabilidad de un aumento marginal si persisten riesgos inflacionarios.",
+      "segundos": 12.1,
+      "avisos_evidencia": [
+        "IPC subyacente del BLS: La fuente oficial devolvió HTTP 403."
+      ]
+    },
+    {
+      "reunion": "2025-05-07",
+      "real_pb": 0,
+      "as_of": "2025-05-06T23:59:00-04:00",
+      "persistencia": {
+        "acierto_direccion": true,
+        "prob_real": 1.0,
+        "brier": 0.0,
+        "log": -0.0,
+        "error_esperado_pb": 0.0
+      },
+      "inercia": {
+        "acierto_direccion": true,
+        "prob_real": 0.8,
+        "brier": 0.06,
+        "log": 0.2231,
+        "error_esperado_pb": 0.0
+      },
+      "analista": {
+        "acierto_direccion": true,
+        "prob_real": 0.55,
+        "brier": 0.315,
+        "log": 0.5978,
+        "error_esperado_pb": 3.75
+      },
+      "distribucion": {
+        "-25": 0.3,
+        "0": 0.55,
+        "25": 0.15
+      },
+      "cambio_esperado_pb": -3.75,
+      "modelo": "groq/openai/gpt-oss-120b",
+      "tokens": 3572,
+      "correcciones": 0,
+      "dictamen": "aprobado",
+      "observaciones": [],
+      "evidencia": [
+        "fed-comunicado-2025-03-19",
+        "fed-acta-2025-03-19",
+        "alfred-cpilfesl-2025-03-mensual-20250505"
+      ],
+      "razonamiento": "El comunicado y las actas de la reunión de marzo indican que el FOMC mantuvo la tasa objetivo en 4,25-4,50% y mostró cautela ante la incertidumbre, pero dejó abierta la posibilidad de ajustar la política si los riesgos cambian. El núcleo del IPC de marzo mostró solo un aumento de 0,1% mensual, señalando presión inflacionaria muy tenue, lo que abre espacio para un recorte moderado. Dada la mezcla de cautela y datos de inflación débil, asignamos mayor probabilidad a que la Fed mantenga la tasa, una probabilidad moderada a un recorte de 25 pb y una probabilidad menor a un aumento de 25 pb.",
+      "segundos": 8.5,
+      "avisos_evidencia": [
+        "IPC subyacente del BLS: La fuente oficial devolvió HTTP 403."
+      ]
+    },
+    {
+      "reunion": "2025-06-18",
+      "real_pb": 0,
+      "as_of": "2025-06-17T23:59:00-04:00",
+      "persistencia": {
+        "acierto_direccion": true,
+        "prob_real": 1.0,
+        "brier": 0.0,
+        "log": -0.0,
+        "error_esperado_pb": 0.0
+      },
+      "inercia": {
+        "acierto_direccion": true,
+        "prob_real": 0.8,
+        "brier": 0.06,
+        "log": 0.2231,
+        "error_esperado_pb": 0.0
+      },
+      "analista": {
+        "acierto_direccion": true,
+        "prob_real": 0.5,
+        "brier": 0.38,
+        "log": 0.6931,
+        "error_esperado_pb": 2.5
+      },
+      "distribucion": {
+        "-25": 0.3,
+        "0": 0.5,
+        "25": 0.2
+      },
+      "cambio_esperado_pb": -2.5,
+      "modelo": "groq/openai/gpt-oss-120b",
+      "tokens": 3464,
+      "correcciones": 0,
+      "dictamen": "aprobado",
+      "observaciones": [],
+      "evidencia": [
+        "fed-comunicado-2025-05-07",
+        "fed-acta-2025-05-07",
+        "alfred-cpilfesl-2025-05-mensual-20250616"
+      ],
+      "razonamiento": "El comunicado y el acta de la reunión de mayo indican que la Fed mantuvo la tasa objetivo en 4,25‑4,50% y subraya riesgos crecientes de inflación más alta, aunque también señala una economía sólida. El IPC subyacente de mayo muestra una inflación mensual de solo 0,1%, lo que sugiere presión inflacionaria muy contenida. Ante esta mezcla de datos, la probabilidad más alta se asigna a que la Fed mantenga la tasa sin cambios, con una posibilidad moderada de recorte de 25 pb para responder a la baja inflación y una menor probabilidad de un ajuste al alza de 25 pb ante los riesgos de inflación percibidos.",
+      "segundos": 8.6,
+      "avisos_evidencia": [
+        "IPC subyacente del BLS: La fuente oficial devolvió HTTP 403."
+      ]
+    },
+    {
+      "reunion": "2025-07-30",
+      "real_pb": 0,
+      "as_of": "2025-07-29T23:59:00-04:00",
+      "persistencia": {
+        "acierto_direccion": true,
+        "prob_real": 1.0,
+        "brier": 0.0,
+        "log": -0.0,
+        "error_esperado_pb": 0.0
+      },
+      "inercia": {
+        "acierto_direccion": true,
+        "prob_real": 0.8,
+        "brier": 0.06,
+        "log": 0.2231,
+        "error_esperado_pb": 0.0
+      },
+      "analista": {
+        "acierto_direccion": true,
+        "prob_real": 0.45,
+        "brier": 0.415,
+        "log": 0.7985,
+        "error_esperado_pb": 7.5
+      },
+      "distribucion": {
+        "-50": 0.1,
+        "-25": 0.3,
+        "0": 0.45,
+        "25": 0.1,
+        "50": 0.05
+      },
+      "cambio_esperado_pb": -7.5,
+      "modelo": "groq/openai/gpt-oss-120b",
+      "tokens": 3153,
+      "correcciones": 0,
+      "dictamen": "aprobado",
+      "observaciones": [],
+      "evidencia": [
+        "fed-comunicado-2025-06-18",
+        "fed-acta-2025-06-18",
+        "alfred-cpilfesl-2025-06-mensual-20250728"
+      ],
+      "razonamiento": "El comunicado del FOMC dejó la tasa sin cambios (4.25‑4.50%) pero indicó que la Fed está atenta a la evolución de los datos. Las actas muestran que, aunque algunos participantes contemplan una reducción pronto, la mayoría sigue considerando que no habrá recortes este año dado que la inflación aún supera el objetivo del 2 %. El IPC subyacente de junio mostró una variación mensual de solo 0.2 %, lo que reduce la presión inflacionaria y apoya la posibilidad de un recorte moderado. Ante esta evidencia mixta, asignamos mayor probabilidad a que la tasa se mantenga, pero reservamos una porción importante para recortes de -25 y -50 pb y una pequeña probabilidad de incrementos si la inflación se mantiene por encima del objetivo.",
+      "segundos": 14.6,
+      "avisos_evidencia": [
+        "IPC subyacente del BLS: La fuente oficial devolvió HTTP 403."
+      ]
+    },
+    {
+      "reunion": "2025-09-17",
+      "real_pb": -25,
+      "as_of": "2025-09-16T23:59:00-04:00",
+      "persistencia": {
+        "acierto_direccion": false,
+        "prob_real": 0.0,
+        "brier": 2.0,
+        "log": 4.6052,
+        "error_esperado_pb": 25.0
+      },
+      "inercia": {
+        "acierto_direccion": false,
+        "prob_real": 0.1,
+        "brier": 1.46,
+        "log": 2.3026,
+        "error_esperado_pb": 25.0
+      },
+      "analista": {
+        "acierto_direccion": false,
+        "prob_real": 0.25,
+        "brier": 0.875,
+        "log": 1.3863,
+        "error_esperado_pb": 25.0
+      },
+      "distribucion": {
+        "-25": 0.25,
+        "0": 0.5,
+        "25": 0.25
+      },
+      "cambio_esperado_pb": 0.0,
+      "modelo": "groq/openai/gpt-oss-120b",
+      "tokens": 3506,
+      "correcciones": 0,
+      "dictamen": "aprobado",
+      "observaciones": [],
+      "evidencia": [
+        "fed-acta-2025-07-30",
+        "alfred-cpilfesl-2025-08-mensual-20250915"
+      ],
+      "razonamiento": "El acta de la reunión del 30‑julio indica que la mayoría de los participantes consideró apropiado mantener el rango objetivo de 4,25‑4,50 % y que la inflación sigue algo elevada, con riesgo al alza. El dato de inflación subyacente de agosto muestra una variación mensual de 0,3 %, lo que sugiere que la presión inflacionaria no es fuerte, pero tampoco ha desaparecido. Dada la evidencia mixta, asignamos la mayor probabilidad a que la Fed mantenga la tasa (50 %), y repartimos el resto entre un posible aumento de 25 pb (25 %) si la inflación persiste y una reducción de 25 pb (25 %) si la condición del mercado laboral se debilita. No existen indicios suficientes para movimientos de más de 50 pb, por lo que esos escenarios se excluyen.",
+      "segundos": 7.7,
+      "avisos_evidencia": [
+        "IPC subyacente del BLS: La fuente oficial devolvió HTTP 403.",
+        "Comunicado FOMC: Falta la página oficial con la fecha y hora de publicación."
+      ]
+    },
+    {
+      "reunion": "2025-10-29",
+      "real_pb": -25,
+      "as_of": "2025-10-28T23:59:00-04:00",
+      "persistencia": {
+        "acierto_direccion": false,
+        "prob_real": 0.0,
+        "brier": 2.0,
+        "log": 4.6052,
+        "error_esperado_pb": 25.0
+      },
+      "inercia": {
+        "acierto_direccion": true,
+        "prob_real": 0.6,
+        "brier": 0.32,
+        "log": 0.5108,
+        "error_esperado_pb": 10.0
+      },
+      "analista": {
+        "acierto_direccion": true,
+        "prob_real": 0.55,
+        "brier": 0.315,
+        "log": 0.5978,
+        "error_esperado_pb": 15.0
+      },
+      "distribucion": {
+        "-25": 0.55,
+        "0": 0.3,
+        "25": 0.15
+      },
+      "cambio_esperado_pb": -10.000000000000002,
+      "modelo": "groq/openai/gpt-oss-120b",
+      "tokens": 3433,
+      "correcciones": 0,
+      "dictamen": "aprobado",
+      "observaciones": [],
+      "evidencia": [
+        "fed-comunicado-2025-09-17",
+        "fed-acta-2025-09-17",
+        "alfred-cpilfesl-2025-09-mensual-20251027"
+      ],
+      "razonamiento": "El comunicado de la Fed indica que en la reunión de septiembre se redujo la tasa en 25 pb y se dejó abierta la posibilidad de nuevos ajustes. Las actas confirman que la mayoría de los participantes consideran probable un nuevo alivio durante el resto del año. El bajo IPC subyacente (0,2 % mensual) refuerza la visión de que la inflación sigue contenida, lo que apoya más recortes. Sin embargo, persisten riesgos al alza de la inflación y a la desaceleración del empleo, de modo que una política de mantenimiento o incluso un pequeño aumento no se descarta. Por ello la distribución asigna mayor peso a otro recorte de 25 pb, pero mantiene probabilidad significativa para mantener la tasa y una menor para un alza de 25 pb.",
+      "segundos": 7.1,
+      "avisos_evidencia": [
+        "IPC subyacente del BLS: La fuente oficial devolvió HTTP 403."
+      ]
+    },
+    {
+      "reunion": "2025-12-10",
+      "real_pb": -25,
+      "as_of": "2025-12-09T23:59:00-05:00",
+      "persistencia": {
+        "acierto_direccion": false,
+        "prob_real": 0.0,
+        "brier": 2.0,
+        "log": 4.6052,
+        "error_esperado_pb": 25.0
+      },
+      "inercia": {
+        "acierto_direccion": true,
+        "prob_real": 0.6,
+        "brier": 0.32,
+        "log": 0.5108,
+        "error_esperado_pb": 10.0
+      },
+      "analista": {
+        "acierto_direccion": true,
+        "prob_real": 0.45,
+        "brier": 0.425,
+        "log": 0.7985,
+        "error_esperado_pb": 8.75
+      },
+      "distribucion": {
+        "-50": 0.15,
+        "-25": 0.45,
+        "0": 0.3,
+        "25": 0.1
+      },
+      "cambio_esperado_pb": -16.25,
+      "modelo": "groq/openai/gpt-oss-120b",
+      "tokens": 3972,
+      "correcciones": 0,
+      "dictamen": "aprobado",
+      "observaciones": [],
+      "evidencia": [
+        "fed-comunicado-2025-10-29",
+        "fed-acta-2025-10-29",
+        "alfred-cpilfesl-2025-09-mensual-20251208"
+      ],
+      "razonamiento": "El comunicado de la Fed del 29‑octubre indica que ya se realizó una reducción de 25 pb y que se evaluarán datos adicionales, lo que sugiere una posible segunda baja pero con cautela. Las actas revelan opiniones divididas: muchos participantes consideran plausible otro recorte de 25 pb en diciembre, aunque algunos prefieren mantener la tasa o incluso subirla ligeramente. El IPC subyacente mostró un aumento mensual de 0,2 %, señal de inflación todavía algo elevada, lo que refuerza la tendencia a una postura restrictiva pero no justifica recortes mayores. Por ello asignamos mayor peso a un recorte de 25 pb (45 %), una probabilidad significativa de que no haya cambio (30 %) y una menor posibilidad de un recorte de 50 pb (15 %). Un ajuste al alza de 25 pb se mantiene como escenario minoritario (10 %).",
+      "segundos": 9.3,
+      "avisos_evidencia": [
+        "IPC subyacente del BLS: La fuente oficial devolvió HTTP 403."
+      ]
+    },
+    {
+      "reunion": "2026-01-28",
+      "real_pb": 0,
+      "as_of": "2026-01-27T23:59:00-05:00",
+      "persistencia": {
+        "acierto_direccion": true,
+        "prob_real": 1.0,
+        "brier": 0.0,
+        "log": -0.0,
+        "error_esperado_pb": 0.0
+      },
+      "inercia": {
+        "acierto_direccion": false,
+        "prob_real": 0.4,
+        "brier": 0.72,
+        "log": 0.9163,
+        "error_esperado_pb": 15.0
+      },
+      "analista": {
+        "acierto_direccion": false,
+        "prob_real": 0.2,
+        "brier": 0.955,
+        "log": 1.6094,
+        "error_esperado_pb": 23.75
+      },
+      "distribucion": {
+        "-50": 0.25,
+        "-25": 0.5,
+        "0": 0.2,
+        "25": 0.05
+      },
+      "cambio_esperado_pb": -23.75,
+      "modelo": "groq/openai/gpt-oss-120b",
+      "tokens": 3633,
+      "correcciones": 0,
+      "dictamen": "aprobado",
+      "observaciones": [],
+      "evidencia": [
+        "fed-comunicado-2025-12-10",
+        "fed-acta-2025-12-10",
+        "alfred-cpilfesl-2025-12-mensual-20260126"
+      ],
+      "razonamiento": "El comunicado de la Fed del 10 de diciembre indica un recorte de 25 pb, lo que sugiere una tendencia a la baja de la tasa. Los minutos reflejan opiniones divididas: varios participantes ven posible otro recorte si la inflación sigue baja, pero otros advierten sobre riesgos de inflación persistente. El CPI subyacente de diciembre muestra solo 0,2% mensual, reforzando la presión a la baja. Por ello asignamos la mayor probabilidad a un nuevo recorte de 25 pb, una probabilidad moderada a un recorte mayor de 50 pb, una pequeña probabilidad a que la tasa se mantenga y una mínima a un aumento de 25 pb.",
+      "segundos": 9.0,
+      "avisos_evidencia": [
+        "IPC subyacente del BLS: La fuente oficial devolvió HTTP 403."
+      ]
+    },
+    {
+      "reunion": "2026-03-18",
+      "real_pb": 0,
+      "as_of": "2026-03-17T23:59:00-04:00",
+      "persistencia": {
+        "acierto_direccion": true,
+        "prob_real": 1.0,
+        "brier": 0.0,
+        "log": -0.0,
+        "error_esperado_pb": 0.0
+      },
+      "inercia": {
+        "acierto_direccion": true,
+        "prob_real": 0.8,
+        "brier": 0.06,
+        "log": 0.2231,
+        "error_esperado_pb": 0.0
+      },
+      "analista": {
+        "acierto_direccion": true,
+        "prob_real": 0.55,
+        "brier": 0.29,
+        "log": 0.5978,
+        "error_esperado_pb": 5.0
+      },
+      "distribucion": {
+        "-50": 0.05,
+        "-25": 0.25,
+        "0": 0.55,
+        "25": 0.15
+      },
+      "cambio_esperado_pb": -5.0,
+      "modelo": "groq/openai/gpt-oss-120b",
+      "tokens": 2058,
+      "correcciones": 0,
+      "dictamen": "aprobado",
+      "observaciones": [],
+      "evidencia": [
+        "alfred-cpilfesl-2026-02-mensual-20260316"
+      ],
+      "razonamiento": "El único dato disponible antes del corte es el IPC subyacente de EE. UU. para febrero, que mostró una variación mensual de 0,2 %, muy por debajo de los niveles de inflación que suelen motivar alzas. Esta evidencia sugiere una presión a la baja sobre la política monetaria, pero la ausencia de información sobre expectativas de inflación, empleo o declaraciones de la Fed genera gran incertidumbre. Por ello asignamos la mayor probabilidad a que el tipo se mantenga sin cambios, una probabilidad moderada a una reducción de 25 pb y menores probabilidades a un ligero ajuste al alza o a una reducción más agresiva de 50 pb.",
+      "segundos": 5.7,
+      "avisos_evidencia": [
+        "IPC subyacente del BLS: La fuente oficial devolvió HTTP 403.",
+        "Comunicado FOMC: Falta la página oficial con la fecha y hora de publicación.",
+        "Acta FOMC: Falta la página oficial con la fecha y hora de publicación."
+      ]
+    },
+    {
+      "reunion": "2026-04-29",
+      "real_pb": 0,
+      "as_of": "2026-04-28T23:59:00-04:00",
+      "persistencia": {
+        "acierto_direccion": true,
+        "prob_real": 1.0,
+        "brier": 0.0,
+        "log": -0.0,
+        "error_esperado_pb": 0.0
+      },
+      "inercia": {
+        "acierto_direccion": true,
+        "prob_real": 0.8,
+        "brier": 0.06,
+        "log": 0.2231,
+        "error_esperado_pb": 0.0
+      },
+      "analista": {
+        "acierto_direccion": true,
+        "prob_real": 0.45,
+        "brier": 0.4408,
+        "log": 0.7985,
+        "error_esperado_pb": 8.25
+      },
+      "distribucion": {
+        "-50": 0.07,
+        "-25": 0.35,
+        "0": 0.45,
+        "25": 0.1,
+        "50": 0.03
+      },
+      "cambio_esperado_pb": -8.25,
+      "modelo": "groq/openai/gpt-oss-120b",
+      "tokens": 3805,
+      "correcciones": 0,
+      "dictamen": "aprobado",
+      "observaciones": [],
+      "evidencia": [
+        "fed-comunicado-2026-03-18",
+        "fed-acta-2026-03-18",
+        "alfred-cpilfesl-2026-03-mensual-20260427"
+      ],
+      "razonamiento": "El comunicado y el acta de la reunión del 18 de marzo indican que la Fed mantuvo el rango objetivo de 3,5‑3,75 % y solo una minoría expresó deseo de recortar 25 pb, lo que sugiere una alta probabilidad de mantener la tasa. Sin embargo, el IPC subyacente de marzo mostró una variación mensual de solo 0,2 %, señal de enfriamiento de la inflación y apoyo a posibles recortes modestos. Por eso asignamos un 45 % a que no haya cambio y un 35 % a un recorte de 25 pb. Damos un 10 % a una subida de 25 pb por la incertidumbre inflacionaria y pequeñas probabilidades a recortes o subidas de 50 pb, reflejando la evidencia mixta y la ausencia de indicios fuertes de movimientos extremos.",
+      "segundos": 8.1,
+      "avisos_evidencia": [
+        "IPC subyacente del BLS: La fuente oficial devolvió HTTP 403."
+      ]
+    },
+    {
+      "reunion": "2026-06-17",
+      "real_pb": 0,
+      "as_of": "2026-06-16T23:59:00-04:00",
+      "persistencia": {
+        "acierto_direccion": true,
+        "prob_real": 1.0,
+        "brier": 0.0,
+        "log": -0.0,
+        "error_esperado_pb": 0.0
+      },
+      "inercia": {
+        "acierto_direccion": true,
+        "prob_real": 0.8,
+        "brier": 0.06,
+        "log": 0.2231,
+        "error_esperado_pb": 0.0
+      },
+      "analista": {
+        "acierto_direccion": true,
+        "prob_real": 0.45,
+        "brier": 0.455,
+        "log": 0.7985,
+        "error_esperado_pb": 1.25
+      },
+      "distribucion": {
+        "-25": 0.3,
+        "0": 0.45,
+        "25": 0.25
+      },
+      "cambio_esperado_pb": -1.25,
+      "modelo": "groq/openai/gpt-oss-120b",
+      "tokens": 3727,
+      "correcciones": 0,
+      "dictamen": "aprobado",
+      "observaciones": [],
+      "evidencia": [
+        "fed-comunicado-2026-04-29",
+        "fed-acta-2026-04-29",
+        "alfred-cpilfesl-2026-05-mensual-20260615"
+      ],
+      "razonamiento": "El comunicado y el acta de la reunión del 29 de abril indican que la Fed mantuvo la tasa objetivo en 3,5‑3,75% y solo algunos participantes mostraron preferencia por una reducción de 25 puntos básicos, lo que sugiere una ligera inclinación al easing. Sin embargo, el acta también destaca riesgos al alza de la inflación y la incertidumbre del conflicto en Oriente Medio, manteniendo a la mayoría de los miembros la postura de mantener la política sin cambios. El dato de inflación subyacente en mayo (0,2% mensual) muestra que la presión inflacionaria persiste, lo que pesa contra recortes profundos. Por ello asignamos mayor probabilidad a que la tasa se mantenga (45%), una probabilidad moderada a un recorte de 25 pb (30%) y una probabilidad algo menor a un incremento de 25 pb (25%).",
+      "segundos": 9.3,
+      "avisos_evidencia": [
+        "IPC subyacente del BLS: La fuente oficial devolvió HTTP 403."
+      ]
+    },
+    {
+      "reunion": "2026-07-29",
+      "real_pb": 0,
+      "as_of": "2026-07-28T23:59:00-04:00",
+      "persistencia": {
+        "acierto_direccion": true,
+        "prob_real": 1.0,
+        "brier": 0.0,
+        "log": -0.0,
+        "error_esperado_pb": 0.0
+      },
+      "inercia": {
+        "acierto_direccion": true,
+        "prob_real": 0.8,
+        "brier": 0.06,
+        "log": 0.2231,
+        "error_esperado_pb": 0.0
+      },
+      "analista": {
+        "acierto_direccion": true,
+        "prob_real": 0.5,
+        "brier": 0.34,
+        "log": 0.6931,
+        "error_esperado_pb": 5.0
+      },
+      "distribucion": {
+        "-25": 0.2,
+        "0": 0.5,
+        "25": 0.2,
+        "50": 0.1
+      },
+      "cambio_esperado_pb": 5.0,
+      "modelo": "groq/openai/gpt-oss-120b",
+      "tokens": 3951,
+      "correcciones": 0,
+      "dictamen": "aprobado",
+      "observaciones": [],
+      "evidencia": [
+        "fed-comunicado-2026-06-17",
+        "fed-acta-2026-06-17",
+        "alfred-cpilfesl-2026-06-mensual-20260727"
+      ],
+      "razonamiento": "El comunicado del FOMC del 17 de junio deja claro que la Fed mantuvo la tasa en el rango 3,5‑3,75 % y no anunció ninguna intención de ajuste. En el acta de la misma reunión, aunque la mayoría de los participantes consideró que la política debía permanecer sin cambios o incluso bajar ligeramente, varios señalaron la posibilidad de un endurecimiento adicional si la inflación se mantenía alta. El dato del IPC subyacente de junio muestra una variación nula, lo que indica poca presión inflacionaria inmediata. Con esta evidencia mixta, asignamos una mayor probabilidad a que la tasa se mantenga (50 %), pero también contemplamos posibilidades de una ligera subida (+25 pb, 20 %) o bajada (‑25 pb, 20 %) y, de forma menos probable, un ajuste más agresivo de +50 pb (10 %).",
+      "segundos": 8.8,
+      "avisos_evidencia": [
+        "IPC subyacente del BLS: La fuente oficial devolvió HTTP 403."
+      ]
+    },
+    {
+      "reunion": "2026-09-16",
+      "real_pb": 25,
+      "as_of": "2026-09-15T23:59:00-04:00",
+      "persistencia": {
+        "acierto_direccion": false,
+        "prob_real": 0.0,
+        "brier": 2.0,
+        "log": 4.6052,
+        "error_esperado_pb": 25.0
+      },
+      "inercia": {
+        "acierto_direccion": false,
+        "prob_real": 0.1,
+        "brier": 1.46,
+        "log": 2.3026,
+        "error_esperado_pb": 25.0
+      },
+      "analista": {
+        "acierto_direccion": false,
+        "prob_real": 0.35,
+        "brier": 0.785,
+        "log": 1.0498,
+        "error_esperado_pb": 17.5
+      },
+      "distribucion": {
+        "-25": 0.05,
+        "0": 0.6,
+        "25": 0.35
+      },
+      "cambio_esperado_pb": 7.5,
+      "modelo": "groq/openai/gpt-oss-120b",
+      "tokens": 3125,
+      "correcciones": 0,
+      "dictamen": "aprobado",
+      "observaciones": [],
+      "evidencia": [
+        "fed-comunicado-2026-07-29",
+        "fed-acta-2026-07-29",
+        "alfred-cpilfesl-2026-08-mensual-20260914"
+      ],
+      "razonamiento": "El comunicado de la Fed del 29‑julio muestra que la mayoría mantuvo la tasa objetivo (3,5‑3,75 %) y sólo una minoría votó a favor de subir 25 pb, lo que indica una preferencia por la estabilidad. Las actas refuerzan esta visión al señalar que la mayoría apoyó mantener el rango, aunque algunos participantes favorecieron un aumento de 25 pb para evitar una mayor presión inflacionaria. El IPC subyacente de agosto, con una variación mensual de 0,3 %, sugiere que la inflación sigue por encima del objetivo del 2 % pero muestra moderación, lo que apoya la idea de un posible ajuste pequeño pero no de grandes movimientos. Dada la evidencia mixta, asignamos una probabilidad alta al mantenimiento (60 %), una probabilidad relevante al aumento de 25 pb (35 %) y una pequeña probabilidad a una reducción de 25 pb (5 %). No hay soporte suficiente para cambios mayores a 50 pb, por lo que la lista de justificación extrema queda vacía.",
+      "segundos": 8.3,
+      "avisos_evidencia": [
+        "IPC subyacente del BLS: La fuente oficial devolvió HTTP 403."
+      ]
+    },
+    {
+      "reunion": "2026-10-28",
+      "real_pb": 0,
+      "as_of": "2026-10-27T23:59:00-04:00",
+      "persistencia": {
+        "acierto_direccion": true,
+        "prob_real": 1.0,
+        "brier": 0.0,
+        "log": -0.0,
+        "error_esperado_pb": 0.0
+      },
+      "inercia": {
+        "acierto_direccion": false,
+        "prob_real": 0.4,
+        "brier": 0.72,
+        "log": 0.9163,
+        "error_esperado_pb": 15.0
+      },
+      "analista": {
+        "acierto_direccion": false,
+        "prob_real": 0.2,
+        "brier": 1.04,
+        "log": 1.6094,
+        "error_esperado_pb": 25.0
+      },
+      "distribucion": {
+        "0": 0.2,
+        "25": 0.6,
+        "50": 0.2
+      },
+      "cambio_esperado_pb": 25.0,
+      "modelo": "groq/openai/gpt-oss-120b",
+      "tokens": 3227,
+      "correcciones": 0,
+      "dictamen": "aprobado",
+      "observaciones": [],
+      "evidencia": [
+        "fed-comunicado-2026-09-16",
+        "fed-acta-2026-09-16",
+        "alfred-cpilfesl-2026-09-mensual-20261026"
+      ],
+      "razonamiento": "El comunicado del FOMC del 16‑sep‑2026 indica que la Fed aumentó en 25 pb la tasa, y las minutas resaltan que la mayoría de los participantes considera probable otro incremento antes de fin de año, lo que sugiere una tendencia alcista continuada. Además, el IPC subyacente de septiembre muestra una inflación subyacente de 0,3 % mensual, evidencia de presiones inflacionarias que justifican un endurecimiento adicional. No hay indicios de recortes y la evidencia de una segunda subida es moderada, por lo que asignamos mayor peso a un aumento de 25 pb, pero reservamos una probabilidad menor a una subida de 50 pb y a la posibilidad de que la Fed mantenga la tasa sin cambios.",
+      "segundos": 9.6,
+      "avisos_evidencia": [
+        "IPC subyacente del BLS: La fuente oficial devolvió HTTP 403."
+      ]
+    }
+  ]
+}
