@@ -3,6 +3,8 @@
     python -m apps.analista --reunion 2026-12-09 --as-of 2026-12-08T19:00:00+01:00 \\
         --valor 10000000 --duracion 6.5
 
+Proveedores, en orden: Claude Opus 5.5, Claude Sonnet 5.5 y Groq (si GROQ_API_KEY está
+definida, en el entorno o en full-stack/server/.env).
 Los eventos salen por stderr, uno por línea; la propuesta final, por stdout en JSON.
 """
 
@@ -15,8 +17,8 @@ from uuid import uuid4
 from modules.engine.application.analista import Analista, ErrorAnalista
 from modules.engine.domain.eventos import Evento
 from modules.engine.domain.prevision import SolicitudPrevision
-from modules.engine.infrastructure.herramientas_mcp import HerramientasMCP
-from modules.engine.infrastructure.pronosticador_claude import MODELO, PronosticadorClaude
+from modules.engine.infrastructure.herramientas_mcp import RAIZ_SERVIDOR, HerramientasMCP
+from modules.engine.infrastructure.proveedores import cargar_entorno, crear_pronosticador
 
 
 def _argumentos() -> argparse.Namespace:
@@ -27,8 +29,6 @@ def _argumentos() -> argparse.Namespace:
     parser.add_argument("--valor", type=float, required=True, help="Valor de mercado.")
     parser.add_argument("--duracion", type=float, required=True, help="Duración modificada.")
     parser.add_argument("--modo", choices=("local", "hibrido"), default="local")
-    parser.add_argument("--modelo", default=MODELO)
-    parser.add_argument("--esfuerzo", default="high")
     return parser.parse_args()
 
 
@@ -45,18 +45,25 @@ async def ejecutar(argumentos: argparse.Namespace) -> int:
         modo=argumentos.modo,
         cartera={"valor_mercado": argumentos.valor, "duracion_modificada": argumentos.duracion},
     )
-    pronosticador = PronosticadorClaude(modelo=argumentos.modelo, esfuerzo=argumentos.esfuerzo)
-    async with HerramientasMCP() as herramientas:
-        try:
+    pronosticador = crear_pronosticador()
+    print(f"Proveedores: {pronosticador.nombre}", file=sys.stderr)
+    try:
+        async with HerramientasMCP() as herramientas:
             propuesta = await Analista(herramientas, pronosticador).prever(solicitud, _mostrar)
-        except ErrorAnalista as error:
-            print(f"Error: {error}", file=sys.stderr)
-            return 1
+    except ErrorAnalista as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    finally:
+        await pronosticador.cerrar()
     print(json.dumps(propuesta.model_dump(mode="json"), ensure_ascii=False, indent=2))
     return 0
 
 
 def main() -> None:
+    # La consola de Windows no usa UTF-8 por defecto y estropea los acentos.
+    for flujo in (sys.stdout, sys.stderr):
+        flujo.reconfigure(encoding="utf-8")
+    cargar_entorno(RAIZ_SERVIDOR / ".env")
     sys.exit(asyncio.run(ejecutar(_argumentos())))
 
 

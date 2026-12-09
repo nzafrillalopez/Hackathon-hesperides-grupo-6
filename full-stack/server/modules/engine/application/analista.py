@@ -7,7 +7,7 @@ los cálculos de impacto y los eventos los controla este código.
 import asyncio
 import time
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 from pydantic import ValidationError
@@ -53,6 +53,8 @@ class RespuestaModelo:
     modelo: str
     tokens_entrada: int = 0
     tokens_salida: int = 0
+    # Proveedores que fallaron antes de que este respondiera, con el motivo.
+    fallos_previos: tuple[str, ...] = ()
 
 
 class HerramientasEvidencia(Protocol):
@@ -70,6 +72,49 @@ class Pronosticador(Protocol):
         evidencia: ResultadoEvidencia,
         correcciones: Sequence[str],
     ) -> RespuestaModelo: ...
+
+
+class PronosticadorEnCadena:
+    """Prueba los proveedores en orden y pasa al siguiente solo si el actual no está disponible.
+
+    Una propuesta que incumple las reglas no provoca un cambio de proveedor: de eso se
+    encarga el intento de corrección del analista con el mismo modelo.
+    """
+
+    def __init__(self, eslabones: Sequence[Pronosticador]) -> None:
+        if not eslabones:
+            raise ValueError("La cadena necesita al menos un proveedor.")
+        self.eslabones = list(eslabones)
+
+    @property
+    def nombre(self) -> str:
+        return " -> ".join(_nombre(eslabon) for eslabon in self.eslabones)
+
+    async def proponer(
+        self,
+        solicitud: SolicitudPrevision,
+        evidencia: ResultadoEvidencia,
+        correcciones: Sequence[str],
+    ) -> RespuestaModelo:
+        fallos: list[str] = []
+        for eslabon in self.eslabones:
+            try:
+                respuesta = await eslabon.proponer(solicitud, evidencia, correcciones)
+            except ProveedorNoDisponible as error:
+                fallos.append(f"{_nombre(eslabon)}: {error}")
+                continue
+            return replace(respuesta, fallos_previos=(*respuesta.fallos_previos, *fallos))
+        raise ProveedorNoDisponible("Ningún proveedor respondió. " + " | ".join(fallos))
+
+    async def cerrar(self) -> None:
+        for eslabon in self.eslabones:
+            cerrar = getattr(eslabon, "cerrar", None)
+            if cerrar is not None:
+                await cerrar()
+
+
+def _nombre(pronosticador: object) -> str:
+    return getattr(pronosticador, "nombre", type(pronosticador).__name__)
 
 
 Emisor = Callable[[Evento], Awaitable[None] | None]
@@ -177,6 +222,12 @@ class Analista:
             inicio = time.perf_counter()
             respuesta = await self.pronosticador.proponer(solicitud, evidencia, correcciones)
             tiempo_modelo += _ms(inicio)
+            if respuesta.fallos_previos:
+                await traza("respaldo", {
+                    "intento": intento,
+                    "modelo": respuesta.modelo,
+                    "fallos": list(respuesta.fallos_previos),
+                })
             try:
                 propuesta = respuesta.borrador.a_propuesta(solicitud)
             except ValidationError as error:
