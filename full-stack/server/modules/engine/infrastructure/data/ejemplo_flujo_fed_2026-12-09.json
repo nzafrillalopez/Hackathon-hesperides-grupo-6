@@ -1,0 +1,182 @@
+{
+  "solicitud": {
+    "run_id": "run-2026-12-09-demo",
+    "banco": "Fed",
+    "fecha_reunion": "2026-12-09",
+    "as_of": "2026-12-08T19:00:00+01:00",
+    "cartera": {
+      "valor_mercado": 10000000.0,
+      "duracion_modificada": 6.5,
+      "moneda": "USD"
+    },
+    "modo": "local"
+  },
+  "propuesta": {
+    "run_id": "run-2026-12-09-demo",
+    "banco": "Fed",
+    "fecha_reunion": "2026-12-09",
+    "as_of": "2026-12-08T19:00:00+01:00",
+    "escenarios": [
+      {
+        "cambio_pb": -50,
+        "probabilidad": 0.07,
+        "sensibilidad": {
+          "impacto_pct": 3.25,
+          "impacto_monetario": 325000.0
+        }
+      },
+      {
+        "cambio_pb": -25,
+        "probabilidad": 0.3,
+        "sensibilidad": {
+          "impacto_pct": 1.625,
+          "impacto_monetario": 162500.0
+        }
+      },
+      {
+        "cambio_pb": 0,
+        "probabilidad": 0.6,
+        "sensibilidad": {
+          "impacto_pct": 0.0,
+          "impacto_monetario": 0.0
+        }
+      },
+      {
+        "cambio_pb": 25,
+        "probabilidad": 0.03,
+        "sensibilidad": {
+          "impacto_pct": -1.625,
+          "impacto_monetario": -162500.0
+        }
+      }
+    ],
+    "referencias": [
+      "fed-comunicado-2026-10-28",
+      "fed-acta-2026-10-28",
+      "bls-cpi-subyacente-2026-10-mensual-20261110",
+      "bls-empleo-no-agricola-2026-11-mensual-20261204"
+    ],
+    "cifras_citadas": [
+      {
+        "source_id": "bls-cpi-subyacente-2026-10-mensual-20261110",
+        "indicador": "IPC subyacente de EE. UU.",
+        "periodo": "2026-10",
+        "valor": 0.3,
+        "unidad": "%",
+        "base_comparacion": "mensual",
+        "desestacionalizado": true
+      },
+      {
+        "source_id": "bls-empleo-no-agricola-2026-11-mensual-20261204",
+        "indicador": "Empleo no agrícola de EE. UU.",
+        "periodo": "2026-11",
+        "valor": -6000.0,
+        "unidad": "puestos",
+        "base_comparacion": "mensual",
+        "desestacionalizado": true
+      }
+    ],
+    "justificacion_extrema": [],
+    "razonamiento": "El FOMC mantuvo el rango en 3,75-4 % en octubre. La caída del empleo no agrícola en noviembre (-6.000 puestos) abre la puerta a una bajada, pero el IPC subyacente mensual del 0,3 % la frena: mantener sigue siendo lo más probable.",
+    "probabilidad_extrema": 0.0,
+    "probabilidad_por_direccion": {
+      "subida": 0.03,
+      "mantener": 0.6,
+      "bajada": 0.37
+    },
+    "direccion": "mantener",
+    "cambio_esperado_pb": -10.25,
+    "impacto_esperado": {
+      "impacto_pct": 0.66625,
+      "impacto_monetario": 66625.0
+    }
+  },
+  "dictamen": {
+    "run_id": "run-2026-12-09-demo",
+    "observaciones": [
+      {
+        "tipo": "coherencia",
+        "severidad": "aviso",
+        "mensaje": "Un 37 % de probabilidad de bajada es alto frente a un comunicado que mantiene el rango; conviene citar el párrafo del acta que lo respalda.",
+        "source_id": "fed-acta-2026-10-28"
+      }
+    ],
+    "verificaciones": [
+      {
+        "estado": "verificada",
+        "source_id": "bls-cpi-subyacente-2026-10-mensual-20261110",
+        "diferencias": [],
+        "url": null,
+        "localizador": null
+      },
+      {
+        "estado": "verificada",
+        "source_id": "bls-empleo-no-agricola-2026-11-mensual-20261204",
+        "diferencias": [],
+        "url": null,
+        "localizador": null
+      }
+    ],
+    "estado": "con_observaciones"
+  },
+  "eventos": [
+    {
+      "run_id": "run-2026-12-09-demo",
+      "secuencia": 0,
+      "tipo": "solicitud",
+      "instante": "2026-12-08T18:00:05Z",
+      "duracion_ms": null,
+      "datos": {}
+    },
+    {
+      "run_id": "run-2026-12-09-demo",
+      "secuencia": 1,
+      "tipo": "evidencia",
+      "instante": "2026-12-08T18:00:05.400000Z",
+      "duracion_ms": 412.0,
+      "datos": {
+        "registros": 4,
+        "avisos": []
+      }
+    },
+    {
+      "run_id": "run-2026-12-09-demo",
+      "secuencia": 2,
+      "tipo": "propuesta",
+      "instante": "2026-12-08T18:00:11.100000Z",
+      "duracion_ms": 5650.0,
+      "datos": {
+        "direccion": "mantener",
+        "cambio_esperado_pb": -10.25,
+        "tiempo_modelo_ms": 5480.0
+      }
+    },
+    {
+      "run_id": "run-2026-12-09-demo",
+      "secuencia": 3,
+      "tipo": "sensibilidad",
+      "instante": "2026-12-08T18:00:11.200000Z",
+      "duracion_ms": 38.0,
+      "datos": {}
+    },
+    {
+      "run_id": "run-2026-12-09-demo",
+      "secuencia": 4,
+      "tipo": "dictamen",
+      "instante": "2026-12-08T18:00:14Z",
+      "duracion_ms": 2790.0,
+      "datos": {
+        "estado": "con_observaciones",
+        "ida_vuelta_a2a_ms": 2790.0
+      }
+    },
+    {
+      "run_id": "run-2026-12-09-demo",
+      "secuencia": 5,
+      "tipo": "resultado",
+      "instante": "2026-12-08T18:00:14Z",
+      "duracion_ms": null,
+      "datos": {}
+    }
+  ]
+}
