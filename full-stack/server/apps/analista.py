@@ -66,22 +66,36 @@ async def ejecutar(argumentos: argparse.Namespace) -> int:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     print(f"Proveedores: {pronosticador.nombre}", file=sys.stderr)
+    mercado = None
+
+    def emitir(evento: Evento) -> None:
+        nonlocal mercado
+        if evento.tipo == "mercado":
+            mercado = evento.datos
+        _mostrar(evento)
+
     try:
         async with HerramientasMCP() as herramientas:
-            analista = Analista(herramientas, pronosticador, calibrador=crear_calibrador())
+            analista = Analista(
+                herramientas, pronosticador, calibrador=crear_calibrador(),
+                mercado=herramientas if solicitud.modo == "hibrido" else None,
+            )
             if argumentos.auditor is None:
-                resultado = await analista.prever(solicitud, _mostrar)
+                resultado = await analista.prever(solicitud, emitir)
             else:
                 async with ClienteAuditorA2A(
                     argumentos.auditor, reutilizar=not argumentos.abrir_por_peticion
                 ) as auditor:
-                    resultado = await Coordinador(analista, auditor).ejecutar(solicitud, _mostrar)
+                    resultado = await Coordinador(analista, auditor).ejecutar(solicitud, emitir)
     except ErrorAnalista as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     finally:
         await pronosticador.cerrar()
-    print(json.dumps(resultado.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    salida = resultado.model_dump(mode="json")
+    if mercado is not None:
+        salida["mercado"] = mercado
+    print(json.dumps(salida, ensure_ascii=False, indent=2))
     return 0
 
 

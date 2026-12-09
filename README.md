@@ -84,6 +84,25 @@ En modo `hibrido` el MCP aporta, todo con el corte de la solicitud: comunicado y
 anteriores de la Fed, IPC subyacente (BLS o, si bloquea, ALFRED) y, de ALFRED en la versión
 de la víspera, empleo no agrícola, tasa de paro, techo del rango objetivo y último cambio.
 
+### Expectativa de mercado (Polymarket)
+
+Al ejecutar el analista con `--modo hibrido`, el cliente llama a
+`obtener_expectativa_mercado(banco, fecha_reunion, as_of)` por MCP. La herramienta usa la
+[serie FOMC](https://docs.polymarket.com/api-reference/series/get-series-by-id) para encontrar
+el contrato de la reunión y el [histórico CLOB](https://docs.polymarket.com/api-reference/markets/get-batch-prices-history)
+para recuperar cotizaciones anteriores o iguales al corte. Las consultas son públicas y de solo lectura.
+
+El evento `mercado` y el campo `mercado` de la salida JSON incluyen la URL, el precio y la hora
+de cada contrato, la probabilidad implícita normalizada y los totales por dirección. Se conservan
+categorías como «50+ pb». La previsión del analista se genera con la evidencia oficial y se puede
+comparar con la referencia de mercado. Si falla la API, se usa una lectura elegible de caché o se
+devuelve `no_disponible`. La antigüedad se mide respecto a `as_of`. El corte debe preceder al
+anuncio de la Fed.
+
+```bash
+python -m apps.analista --modo hibrido --reunion 2026-12-09 --as-of 2026-12-08T19:00:00+01:00 --valor 10000000 --duracion 6.5
+```
+
 ### Auditor (`application/auditor.py`, `infrastructure/a2a_auditor.py`)
 
 | Comprobación | Cómo | Severidad máxima |
@@ -130,7 +149,7 @@ Cadena según las claves del `.env`:
 
 Cada ejecución emite eventos numerados con un `run_id` común: `solicitud`, `evidencia`,
 `respaldo`, `correccion`, `propuesta`, `calibracion`, `sensibilidad`, `dictamen`,
-`resultado` y `error`.
+`resultado` y `error`. En modo híbrido también emite `mercado`.
 `propuesta` lleva el modelo, los tokens y el tiempo del modelo. `dictamen` separa la **ida y
 vuelta por A2A** (`duracion_ms`), el **trabajo del auditor** (`auditor_ms`) y su diferencia, el
 **coste del protocolo** (`protocolo_ms`). Hay un flujo completo de ejemplo en
