@@ -278,7 +278,9 @@ Abre http://127.0.0.1:8000. La reproducción y la evaluación usan archivos del 
 funcionan sin claves. Para ejecutar en vivo, define `WEB_LIVE_TOKEN` y al menos una clave de
 modelo en `server/.env`, levanta `python -m apps.auditor --puerto 8001` en otra terminal e
 introduce el token de demo en la interfaz. El modo de evidencia **local** usa la copia del
-9 de diciembre de 2026. **Híbrida** consulta fuentes externas con el corte elegido.
+9 de diciembre de 2026. **Híbrida** consulta fuentes oficiales externas y muestra la expectativa
+de Polymarket al corte como referencia independiente. La previsión y el dictamen siguen usando
+la evidencia oficial. La reproducción archivada conserva los datos del caso guardado.
 
 Con Docker Compose, copia `server/.env.example` a `server/.env` si falta y ejecuta
 `docker compose up --build` desde `full-stack`. Compose mantiene A2A en la red privada y

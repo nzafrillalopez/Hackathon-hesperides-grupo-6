@@ -107,7 +107,10 @@ async def ejecutar_live(solicitud, emitir, url_auditor):
                     }})
                 await emitir(evento)
 
-            analista = Analista(mcp, proveedor, calibrador=crear_calibrador())
+            analista = Analista(
+                mcp, proveedor, calibrador=crear_calibrador(),
+                mercado=mcp if solicitud.modo == "hibrido" else None,
+            )
             return await Coordinador(analista, auditor).ejecutar(solicitud, emitir_con_evidencia)
     finally:
         await proveedor.cerrar()

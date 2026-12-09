@@ -54,7 +54,7 @@ function updateMode() {
 }
 
 function reset() {
-  for (const id of ['metrics', 'impact', 'rationale', 'trace']) $(id).replaceChildren();
+  for (const id of ['metrics', 'impact', 'rationale', 'trace', 'market']) $(id).replaceChildren();
   for (const [id, message] of [
     ['distribution', 'Disponible al terminar la ejecución.'],
     ['sources', 'Disponible al recibir la evidencia.'],
@@ -62,6 +62,34 @@ function reset() {
   ]) $(id).replaceChildren(element('p', message));
   $('metrics').hidden = true;
   $('context').hidden = true;
+  $('market-panel').hidden = true;
+}
+
+function renderMarket(data) {
+  const target = $('market');
+  const expectation = data.expectativa;
+  $('market-panel').hidden = false;
+  target.replaceChildren(element('p', `Corte ${data.as_of}`));
+  if (data.aviso) target.append(element('p', data.aviso, 'sub'));
+  if (!expectation) {
+    target.append(element('p', 'Sin cotizaciones elegibles para este corte.'));
+    return;
+  }
+  const source = element('a', 'Ver contrato en Polymarket');
+  try {
+    const url = new URL(expectation.url);
+    if (url.protocol === 'https:' && url.hostname === 'polymarket.com') {
+      source.href = url.href;
+      source.target = '_blank';
+      source.rel = 'noopener noreferrer';
+    }
+  } catch { /* El enlace es opcional. */ }
+  target.append(source);
+  if (data.estado === 'cache') target.append(element('p', 'Cotizaciones recuperadas de caché.', 'sub'));
+  target.append(table(['Dirección', 'Probabilidad implícita'], Object.entries(data.probabilidad_por_direccion)
+    .map(([key, probability]) => [direction[key], pct(probability)])));
+  target.append(table(['Contrato', 'Precio', 'Probabilidad implícita', 'Observado en UTC'], expectation.escenarios
+    .map(row => [row.contrato, decimal(row.precio), pct(row.probabilidad_implicita), row.observado_en])));
 }
 
 function renderEvidence(records, references) {
@@ -154,7 +182,7 @@ function renderResult(result, request, evidence) {
 }
 
 const traceLabels = {
-  solicitud: 'Solicitud recibida', evidencia: 'Evidencia MCP', respaldo: 'Proveedor de respaldo',
+  solicitud: 'Solicitud recibida', evidencia: 'Evidencia MCP', mercado: 'Expectativa de Polymarket', respaldo: 'Proveedor de respaldo',
   correccion: 'Corrección del analista', propuesta: 'Propuesta del modelo', calibracion: 'Calibración',
   sensibilidad: 'Sensibilidad de cartera', dictamen: 'Auditoría A2A', resultado: 'Resultado', error: 'Error',
 };
@@ -240,6 +268,7 @@ form.addEventListener('submit', async event => {
           evidence = payload.datos.registros ?? [];
           renderEvidence(evidence);
         }
+        if (payload.tipo === 'mercado') renderMarket(payload.datos);
         if (payload.tipo === 'dictamen') renderAudit(payload.datos.estado, payload.datos);
         if (payload.tipo === 'error') throw new Error(payload.datos.mensaje);
       }

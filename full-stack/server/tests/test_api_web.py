@@ -5,8 +5,12 @@ import httpx
 from starlette.testclient import TestClient
 
 from apps import api
+from apps.data_mcp import crear_servidor
+from modules.data_plane.application.obtener_evidencia import filtrar_evidencia
+from modules.data_plane.domain.mercado import ResultadoMercado
 from modules.engine.application.analista import ProveedorNoDisponible
 from modules.engine.application.auditor import Auditor
+from modules.engine.infrastructure import herramientas_mcp
 from modules.engine.infrastructure.a2a_auditor import crear_app_auditor
 from modules.engine.infrastructure.herramientas_mcp import HerramientasMCP
 from test_analista import PronosticadorGuionado, borrador, solicitud
@@ -104,6 +108,55 @@ def test_error_sse_oculta_detalles_privados_y_libera_cupo():
             eventos = leer_sse(respuesta)
             assert eventos[-1][1]["tipo"] == "error"
             assert not any(nombre == "final" for nombre, _ in eventos)
+
+
+def test_hibrido_publica_mercado_por_sse_y_conserva_dictamen():
+    class Modelo(PronosticadorGuionado):
+        async def cerrar(self):
+            pass
+
+    modelo = Modelo(borrador({0: 0.6, -25: 0.4}))
+
+    class Mercado:
+        def consultar(self, corte):
+            assert corte.as_of.isoformat() == PETICION["as_of"]
+            return ResultadoMercado(
+                fecha_reunion=corte.fecha_reunion, as_of=corte.as_of, estado="disponible",
+                probabilidad_por_direccion={"bajada": .3, "mantener": .6, "subida": .1},
+                expectativa={
+                    "source_id": "polymarket-demo", "url": "https://polymarket.com/event/demo",
+                    "fecha_reunion": corte.fecha_reunion,
+                    "escenarios": [
+                        {"contrato": direccion, "direccion": direccion, "precio": prob,
+                         "probabilidad_implicita": prob, "observado_en": corte.as_of}
+                        for direccion, prob in (("bajada", .3), ("mantener", .6), ("subida", .1))
+                    ],
+                },
+            )
+
+    async def ejecutar(peticion, emitir, url):
+        async with HerramientasMCP() as mcp:
+            auditor = crear_app_auditor(Auditor(mcp), url)
+            transporte = httpx.ASGITransport(app=auditor)
+            with patch.object(api, "ClienteAuditorA2A", side_effect=lambda base: cliente_a2a(
+                base, transporte=transporte
+            )):
+                return await api.ejecutar_live(peticion, emitir, url)
+
+    cliente_a2a = api.ClienteAuditorA2A
+    with (
+        patch.object(api, "crear_pronosticador", return_value=modelo),
+        patch.object(herramientas_mcp, "servidor_stdio", side_effect=lambda: crear_servidor(mercado=Mercado())),
+        patch("apps.data_mcp.consultar_fuentes_fed", side_effect=lambda consulta, _: filtrar_evidencia(consulta, [])),
+        TestClient(api.crear_app(ejecutar=ejecutar, token=TOKEN)) as cliente,
+    ):
+        eventos = leer_sse(cliente.post("/api/previsiones", headers=HEADERS, json={**PETICION, "modo": "hibrido"}))
+
+    mercado = next(datos["datos"] for nombre, datos in eventos if nombre == "traza" and datos["tipo"] == "mercado")
+    assert mercado["probabilidad_por_direccion"]["mantener"] == .6
+    assert mercado["expectativa"]["source_id"] == "polymarket-demo"
+    assert eventos[-1][1]["estado"] == "aprobado"
+    assert "polymarket-demo" not in eventos[-1][1]["propuesta"]["referencias"]
 
 
 def test_directo_entrega_eventos_antes_del_final_y_cancela_al_desconectar():
