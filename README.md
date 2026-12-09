@@ -247,9 +247,34 @@ Tarda unos 10 minutos: deja 30 s entre reuniones por el límite de tokens por mi
 Groq. `--reanudar` repite solo las que fallaron. El informe, con el detalle de cada reunión y
 la comparación de pesos del calibrador, queda en `full-stack/evals/resultados/`.
 
+## Demo web
+
+Desde `full-stack/server`, inicia la interfaz y la API con:
+
+```bash
+python -m uvicorn apps.api:app_desde_entorno --factory --host 127.0.0.1 --port 8000
+```
+
+Abre http://127.0.0.1:8000. La reproducción y la evaluación usan archivos del repositorio y
+funcionan sin claves. Para ejecutar en vivo, define `WEB_LIVE_TOKEN` y al menos una clave de
+modelo en `server/.env`, levanta `python -m apps.auditor --puerto 8001` en otra terminal e
+introduce el token de demo en la interfaz. El modo de evidencia **local** usa la copia del
+9 de diciembre de 2026. **Híbrida** consulta fuentes externas con el corte elegido.
+
+Con Docker Compose, copia `server/.env.example` a `server/.env` si falta y ejecuta
+`docker compose up --build` desde `full-stack`. Compose mantiene A2A en la red privada y
+expone la API solo en loopback. Para acceso remoto, pon la API detrás de un proxy HTTPS,
+desactiva buffering y compresión de SSE y configura el timeout del proxy por encima de
+180 segundos. Conserva un único worker web para el límite de una previsión simultánea.
+Inyecta las claves y el token desde el entorno del despliegue.
+
+- `GET /api/archivo` reproduce el caso guardado como SSE.
+- `POST /api/previsiones` ejecuta el coordinador y entrega SSE. Requiere un token Bearer.
+- `GET /api/evaluacion` devuelve los informes anterior y posterior a las mejoras.
+- `GET /api/health` indica si la aplicación responde y si se configuró el modo en vivo.
+
 ## Pendiente
 
-- Entrada HTTP (`apps/api`) con los eventos en directo (SSE) para la interfaz.
 - Modo «solo LLM», sin evidencia MCP, como línea base de la evaluación.
 - Expectativas de mercado (letras a 3 meses y bono a 2 años) como evidencia.
 - Reintentos en las descargas de ALFRED: un 502 puntual dejó una reunión sin cuatro datos.

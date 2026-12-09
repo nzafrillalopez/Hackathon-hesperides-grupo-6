@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!server/
+!server/requirements.txt
+!server/apps/
+!server/apps/**
+!server/modules/
+!server/modules/**
+!client/
+!client/**
+!evals/
+!evals/resultados/
+!evals/resultados/*.json
+**/.env*
+**/__pycache__
+**/*.pyc
