@@ -189,7 +189,7 @@ async def evaluar(argumentos: argparse.Namespace) -> Path:
     modelo = crear_modelo(argumentos.proveedor, cuota)
     print(f"{len(fechas)} reuniones, proveedor {modelo.nombre}", file=sys.stderr)
     archivo = SALIDA / (
-        f"historico_{argumentos.proveedor}_{argumentos.desde}_{argumentos.hasta}.json"
+        f"historico_{argumentos.proveedor}_{argumentos.desde}_{argumentos.hasta}_con_polymarket.json"
     )
     hechas: dict[str, dict] = {}
     if argumentos.reanudar and archivo.is_file():

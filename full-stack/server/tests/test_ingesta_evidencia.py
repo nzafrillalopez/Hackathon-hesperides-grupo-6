@@ -4,10 +4,11 @@ from datetime import date, datetime
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import Mock
 from urllib.parse import parse_qs, urlsplit
 
 from apps.data_mcp import crear_servidor
-from modules.data_plane.application.obtener_evidencia import obtener_evidencia
+from modules.data_plane.application.obtener_evidencia import filtrar_evidencia, obtener_evidencia
 from modules.data_plane.domain.evidencia import ConsultaEvidencia, FuenteNoDisponible, ResultadoEvidencia
 from modules.data_plane.infrastructure.alfred import CSV_ALFRED
 from modules.data_plane.infrastructure.bls import ARCHIVO_CPI, ipc_subyacente
@@ -114,7 +115,9 @@ class IngestaEvidenciaTests(unittest.TestCase):
             ConsultaEvidencia("Fed", date(2026, 12, 9), datetime(2026, 12, 8))
 
     def prueba_mcp(self, herramienta: str, **argumentos) -> dict:
-        servidor = crear_servidor(paginas=self.cache)
+        mercado = Mock()
+        mercado.consultar.side_effect = lambda consulta: filtrar_evidencia(consulta, ())
+        servidor = crear_servidor(paginas=self.cache, mercado=mercado)
         consulta = {
             "banco": "Fed", "fecha_reunion": "2026-12-09", "as_of": "2026-12-08T19:00:00+01:00",
             **argumentos,

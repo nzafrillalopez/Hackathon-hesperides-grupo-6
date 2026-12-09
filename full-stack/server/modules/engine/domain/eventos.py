@@ -8,7 +8,7 @@ from pydantic import AwareDatetime, Field
 from .prevision import Contrato
 
 TipoEvento = Literal[
-    "solicitud", "evidencia", "mercado", "respaldo", "correccion", "propuesta", "calibracion",
+    "solicitud", "evidencia", "respaldo", "correccion", "propuesta", "calibracion",
     "sensibilidad", "dictamen", "resultado", "error",
 ]
 

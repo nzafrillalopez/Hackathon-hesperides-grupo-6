@@ -12,8 +12,7 @@ from typing import Any, Generic, Protocol, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from modules.data_plane.domain.evidencia import ResultadoEvidencia
-from modules.data_plane.domain.mercado import ResultadoMercado
+from modules.data_plane.domain.evidencia import DatoMacro, DocumentoFed, ResultadoEvidencia
 from modules.data_plane.domain.sensibilidad import ResultadoSensibilidad
 
 from ..domain.eventos import Evento, TipoEvento, instante_utc
@@ -87,10 +86,6 @@ class HerramientasEvidencia(Protocol):
     async def calcular_sensibilidad(
         self, cartera: Cartera, cambio_pb: int
     ) -> ResultadoSensibilidad: ...
-
-
-class ConsultaMercado(Protocol):
-    async def obtener_expectativa_mercado(self, solicitud: SolicitudPrevision) -> ResultadoMercado: ...
 
 
 class Pronosticador(Protocol):
@@ -280,7 +275,6 @@ class Analista:
         pronosticador: Pronosticador,
         intentos: int = 2,
         calibrador: Calibrador | None = None,
-        mercado: ConsultaMercado | None = None,
     ) -> None:
         if intentos < 1:
             raise ValueError("El analista necesita al menos un intento.")
@@ -288,7 +282,6 @@ class Analista:
         self.pronosticador = pronosticador
         self.intentos = intentos
         self.calibrador = calibrador
-        self.mercado = mercado
 
     async def prever(
         self, solicitud: SolicitudPrevision, emitir: Emisor | None = None
@@ -315,22 +308,11 @@ class Analista:
             "source_ids": [registro.source_id for registro in evidencia.evidencia],
             "avisos": evidencia.avisos,
         }, _ms(inicio))
-        if not evidencia.evidencia:
+        if not any(isinstance(registro, (DatoMacro, DocumentoFed)) for registro in evidencia.evidencia):
             raise SinEvidencia(
-                "No hay evidencia publicada antes del corte: "
+                "No hay evidencia oficial publicada antes del corte: "
                 + (" ".join(evidencia.avisos) or "sin avisos.")
             )
-
-        if self.mercado is not None and not correcciones:
-            inicio = time.perf_counter()
-            try:
-                mercado = await self.mercado.obtener_expectativa_mercado(solicitud)
-            except ErrorHerramienta as error:
-                mercado = ResultadoMercado(
-                    fecha_reunion=solicitud.fecha_reunion, as_of=solicitud.as_of,
-                    estado="no_disponible", aviso=str(error),
-                )
-            await traza("mercado", mercado.model_dump(mode="json"), _ms(inicio))
 
         propuesta, respuesta, tiempo_modelo = await self._proponer(
             solicitud, evidencia, traza, list(correcciones)

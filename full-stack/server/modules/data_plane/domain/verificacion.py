@@ -2,7 +2,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
-from .evidencia import DatoMacro, DocumentoFed
+from .evidencia import DatoMacro, DatoMercado, RegistroEvidencia
 
 
 @dataclass(frozen=True)
@@ -43,12 +43,12 @@ CAMPOS_COMPARADOS = (
 
 
 def verificar_cifra(
-    afirmacion: AfirmacionCifra, evidencia: Iterable[DatoMacro | DocumentoFed]
+    afirmacion: AfirmacionCifra, evidencia: Iterable[RegistroEvidencia]
 ) -> ResultadoVerificacion:
     dato = next(
         (
             registro for registro in evidencia
-            if isinstance(registro, DatoMacro) and registro.source_id == afirmacion.source_id
+            if isinstance(registro, (DatoMacro, DatoMercado)) and registro.source_id == afirmacion.source_id
         ),
         None,
     )

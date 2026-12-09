@@ -1,12 +1,16 @@
 import os
 import unittest
 from collections.abc import Sequence
-from unittest.mock import Mock
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
 
 from apps.data_mcp import crear_servidor
-from modules.data_plane.domain.evidencia import ResultadoEvidencia
-from modules.data_plane.domain.mercado import ResultadoMercado
+from modules.data_plane.application.obtener_evidencia import filtrar_evidencia
+from modules.data_plane.domain.evidencia import DatoMercado, ResultadoEvidencia
 from modules.data_plane.domain.sensibilidad import ResultadoSensibilidad
+from modules.data_plane.domain.verificacion import AfirmacionCifra
+from modules.data_plane.infrastructure.paginas import Paginas
 from modules.engine.application.analista import (
     Analista,
     PropuestaInvalida,
@@ -17,6 +21,7 @@ from modules.engine.application.analista import (
 from modules.engine.domain.eventos import Evento
 from modules.engine.domain.prevision import BorradorPropuesta, SolicitudPrevision
 from modules.engine.infrastructure.herramientas_mcp import HerramientasMCP
+from modules.engine.infrastructure.instrucciones import mensaje
 
 COMUNICADO = "fed-comunicado-2026-10-28"
 ACTA = "fed-acta-2026-10-28"
@@ -77,6 +82,17 @@ class AnalistaTests(unittest.IsolatedAsyncioTestCase):
     def tipos(self) -> list[str]:
         return [evento.tipo for evento in self.eventos]
 
+    def servidor_con_mercado(self, mercado):
+        carpeta = TemporaryDirectory()
+        self.addCleanup(carpeta.cleanup)
+        fuentes = patch(
+            "apps.data_mcp.consultar_fuentes_fed",
+            side_effect=lambda consulta, *_args, **_kwargs: filtrar_evidencia(consulta, ()),
+        )
+        fuentes.start()
+        self.addCleanup(fuentes.stop)
+        return crear_servidor(paginas=Paginas(Path(carpeta.name) / "cache.sqlite3"), mercado=mercado)
+
     async def test_flujo_completo_con_sensibilidad_y_eventos(self) -> None:
         modelo = PronosticadorGuionado(borrador({0: 0.6, -25: 0.3, -50: 0.07, 25: 0.03}))
         propuesta = await self.prever(modelo)
@@ -104,23 +120,46 @@ class AnalistaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(propuesta_emitida.datos["tokens_entrada"], 100)
         self.assertIsNotNone(propuesta_emitida.duracion_ms)
 
-    async def test_consulta_mercado_por_mcp_y_registra_la_indisponibilidad(self) -> None:
-        peticion = solicitud()
-        mercado = Mock()
-        mercado.consultar.return_value = ResultadoMercado(
-            fecha_reunion=peticion.fecha_reunion, as_of=peticion.as_of,
-            estado="no_disponible", aviso="Polymarket no responde.",
+    async def test_envia_y_verifica_el_dato_de_mercado_como_evidencia_del_mismo_corte(self) -> None:
+        peticion = solicitud().model_copy(update={"modo": "hibrido"})
+        dato = DatoMercado(
+            source_id="polymarket-fed-25-bps-increase", indicador="Probabilidad implícita de una subida de 25 pb",
+            periodo="2026-12-09", unidad="%", valor=97.95, fecha_publicacion=peticion.as_of,
+            url="https://polymarket.com/event/fed-decision-in-december", localizador="25 bps increase",
         )
-        modelo = PronosticadorGuionado(borrador({0: 0.6, 25: 0.4}))
-        async with HerramientasMCP(crear_servidor(mercado=mercado)) as herramientas:
-            analista = Analista(herramientas, modelo, mercado=herramientas)
+        cifra = {campo: getattr(dato, campo) for campo in AfirmacionCifra.__dataclass_fields__}
+        mercado = Mock()
+        mercado.consultar.side_effect = lambda consulta: filtrar_evidencia(consulta, [dato])
+        modelo = PronosticadorGuionado(
+            borrador({0: 0.1, 25: 0.9}, referencias=[ACTA, dato.source_id], cifras=[cifra]),
+        )
+        async with HerramientasMCP(self.servidor_con_mercado(mercado)) as herramientas:
+            analista = Analista(herramientas, modelo)
             propuesta = await analista.prever(peticion, self.eventos.append)
+            verificacion = await herramientas.verificar_cifra(peticion, AfirmacionCifra(**cifra))
 
-        consulta, = mercado.consultar.call_args.args
+        consulta, = mercado.consultar.call_args_list[0].args
         self.assertEqual((consulta.fecha_reunion, consulta.as_of), (peticion.fecha_reunion, peticion.as_of))
-        self.assertEqual(self.tipos(), ["solicitud", "evidencia", "mercado", "propuesta", "sensibilidad"])
-        self.assertEqual(self.eventos[2].datos["estado"], "no_disponible")
-        self.assertIsNotNone(self.eventos[2].duracion_ms)
+        evidencia, _ = modelo.llamadas[0]
+        self.assertIn(dato, evidencia.evidencia)
+        prompt = mensaje(peticion, evidencia, [])
+        self.assertIn('"tipo": "mercado"', prompt)
+        self.assertIn('"valor": 97.95', prompt)
+        self.assertIn(ACTA, prompt)
+        self.assertEqual(self.tipos(), ["solicitud", "evidencia", "propuesta", "sensibilidad"])
+        self.assertIn(dato.source_id, self.eventos[1].datos["source_ids"])
+        self.assertEqual(verificacion.estado, "verificada")
+        self.assertEqual(propuesta.direccion, "subida")
+
+    async def test_continua_con_las_fuentes_oficiales_si_falla_polymarket(self) -> None:
+        peticion = solicitud().model_copy(update={"modo": "hibrido"})
+        mercado = Mock()
+        mercado.consultar.side_effect = lambda consulta: filtrar_evidencia(consulta, (), ["Polymarket no responde."])
+        modelo = PronosticadorGuionado(borrador({0: 0.6, 25: 0.4}))
+        async with HerramientasMCP(self.servidor_con_mercado(mercado)) as herramientas:
+            propuesta = await Analista(herramientas, modelo).prever(peticion, self.eventos.append)
+
+        self.assertIn("Polymarket no responde.", self.eventos[1].datos["avisos"])
         self.assertEqual(propuesta.direccion, "mantener")
 
     async def test_movimiento_de_100_pb_bien_respaldado(self) -> None:

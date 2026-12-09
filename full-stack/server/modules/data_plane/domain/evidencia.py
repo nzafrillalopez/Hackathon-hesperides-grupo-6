@@ -26,7 +26,7 @@ class ConsultaEvidencia:
 
 
 @dataclass(frozen=True)
-class DatoMacro:
+class DatoObservado:
     source_id: str
     indicador: str
     periodo: str
@@ -35,11 +35,23 @@ class DatoMacro:
     fecha_publicacion: datetime | None
     url: str
     localizador: str
+
+
+@dataclass(frozen=True)
+class DatoMacro(DatoObservado):
     tipo: Literal["macro"] = "macro"
     base_comparacion: str | None = None
     desestacionalizado: bool | None = None
     fecha_version: date | None = None
     disponible_desde: datetime | None = None
+
+
+@dataclass(frozen=True)
+class DatoMercado(DatoObservado):
+    fecha_publicacion: datetime
+    tipo: Literal["mercado"] = "mercado"
+    base_comparacion: Literal["probabilidad_implicita"] = "probabilidad_implicita"
+    desestacionalizado: Literal[False] = False
 
 
 @dataclass(frozen=True)
@@ -55,10 +67,13 @@ class DocumentoFed:
     reunion_inicio: date | None = None
 
 
+RegistroEvidencia = DatoMacro | DatoMercado | DocumentoFed
+
+
 @dataclass(frozen=True)
 class ResultadoEvidencia:
     banco: Literal["Fed"]
     fecha_reunion: date
     as_of: datetime
-    evidencia: list[DatoMacro | DocumentoFed]
+    evidencia: list[RegistroEvidencia]
     avisos: list[str]

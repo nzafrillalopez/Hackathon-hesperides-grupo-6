@@ -3,8 +3,8 @@
 Ayuda a un gestor de tesorería o renta fija a evaluar un escenario de tipos antes de una
 reunión de banco central (la demo empieza con la Fed). El sistema:
 
-1. Reúne **evidencia oficial publicada antes de un corte** (`as_of`) mediante un servidor MCP:
-   comunicados y actas de la Fed y datos macro del BLS.
+1. Reúne **evidencia disponible al corte** (`as_of`) mediante un servidor MCP: comunicados y
+   actas de la Fed, datos macro y, en modo híbrido, probabilidades implícitas de Polymarket.
 2. Un **agente analista** propone una **distribución de probabilidad** sobre el cambio del
    tipo de referencia (−100 … +100 pb en pasos de 25) y calcula el impacto sobre la cartera.
 3. Un **agente auditor** recibe la propuesta por **A2A**, verifica cada cifra contra su fuente
@@ -66,7 +66,7 @@ es público. Sin claves funcionan todos los tests y el auditor (sin revisión po
 - El modelo **solo propone** escenarios, probabilidades, referencias, cifras citadas y
   razonamiento, con salida estructurada (esquema JSON estricto). Todo lo demás es código.
 - Reglas (`domain/prevision.py`): probabilidades que suman 1, escenarios sin repetir, cada
-  referencia en la evidencia, cada cifra citada de un dato macro referenciado, y movimientos
+  referencia en la evidencia, cada cifra citada de un registro numérico referenciado, y movimientos
   de más de 50 pb solo con **al menos dos fuentes** (un dato macro y un documento de la Fed).
 - Si incumple una regla, se le devuelven los problemas y corrige **una vez** con el mismo
   proveedor. Después calcula el impacto de cada escenario con `calcular_sensibilidad`.
@@ -86,22 +86,25 @@ de la víspera, empleo no agrícola, tasa de paro, techo del rango objetivo y ú
 
 ### Expectativa de mercado (Polymarket)
 
-Al ejecutar el analista con `--modo hibrido`, el cliente llama a
-`obtener_expectativa_mercado(banco, fecha_reunion, as_of)` por MCP. La herramienta usa la
+Al ejecutar el analista con `--modo hibrido`, la herramienta MCP `obtener_evidencia` incorpora las
+probabilidades implícitas de Polymarket a la lista `evidencia`. El adaptador usa la
 [serie FOMC](https://docs.polymarket.com/api-reference/series/get-series-by-id) para encontrar
 el contrato de la reunión y el [histórico CLOB](https://docs.polymarket.com/api-reference/markets/get-batch-prices-history)
 para recuperar cotizaciones anteriores o iguales al corte. Las consultas son públicas y de solo lectura.
 
-El evento `mercado` y el campo `mercado` de la salida JSON incluyen la URL, el precio y la hora
-de cada contrato, la probabilidad implícita normalizada y los totales por dirección. Se conservan
-categorías como «50+ pb». La previsión del analista se genera con la evidencia oficial y se puede
-comparar con la referencia de mercado. Si falla la API, se usa una lectura elegible de caché o se
-devuelve `no_disponible`. La antigüedad se mide respecto a `as_of`. El corte debe preceder al
-anuncio de la Fed.
+Cada contrato llega como un registro `tipo: mercado` con `source_id`, `indicador`, `periodo`,
+`unidad`, `valor`, `fecha_publicacion` y `url`. El valor es la probabilidad implícita normalizada en
+porcentaje. El periodo identifica la reunión y la fecha de publicación recoge la hora de la
+cotización. El analista usa estos registros junto con las actas y los datos macro para generar
+una previsión. El auditor verifica las cifras citadas con `verificar_cifra` y la misma lectura del
+corte. Si falla la API, se usa la última lectura elegible de caché o se informa en `avisos`.
 
 ```bash
 python -m apps.analista --modo hibrido --reunion 2026-12-09 --as-of 2026-12-08T19:00:00+01:00 --valor 10000000 --duracion 6.5
 ```
+
+`python -m apps.consultar_polymarket --reunion 2026-12-09 --as-of 2026-12-08T19:00:00+01:00`
+llama al mismo MCP e imprime los registros de mercado para inspeccionar la entrada del modelo.
 
 ### Auditor (`application/auditor.py`, `infrastructure/a2a_auditor.py`)
 
@@ -149,7 +152,7 @@ Cadena según las claves del `.env`:
 
 Cada ejecución emite eventos numerados con un `run_id` común: `solicitud`, `evidencia`,
 `respaldo`, `correccion`, `propuesta`, `calibracion`, `sensibilidad`, `dictamen`,
-`resultado` y `error`. En modo híbrido también emite `mercado`.
+`resultado` y `error`.
 `propuesta` lleva el modelo, los tokens y el tiempo del modelo. `dictamen` separa la **ida y
 vuelta por A2A** (`duracion_ms`), el **trabajo del auditor** (`auditor_ms`) y su diferencia, el
 **coste del protocolo** (`protocolo_ms`). Hay un flujo completo de ejemplo en
@@ -240,7 +243,8 @@ Muestra `(última hora, último día)` por clave. Si se agota, el analista lo di
 resultado**: evidencia en modo híbrido con corte la víspera a las 23:59 de Nueva York, y
 compara con lo que pasó (serie DFEDTARU de FRED). Referencias sin modelo: **persistencia**
 (siempre mantener) e **inercia** (repetir la decisión anterior). Brier multiclase: menos es
-mejor.
+mejor. Las previsiones con Polymarket en la evidencia se guardan en un informe con sufijo
+`_con_polymarket` para conservar la evaluación base.
 
 Groq (`gpt-oss-120b`, entrenado hasta mediados de 2024: no conoce estas decisiones),
 15 reuniones de enero de 2025 a octubre de 2026 (11 sin cambio, 3 bajadas, 1 subida):

@@ -1,4 +1,5 @@
 import os
+from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
 from sqlite3 import Error as ErrorSQLite
@@ -9,7 +10,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from modules.data_plane.application.obtener_evidencia import combinar_evidencia, filtrar_evidencia
 from modules.data_plane.domain.evidencia import ConsultaEvidencia, ResultadoEvidencia
-from modules.data_plane.domain.mercado import ResultadoMercado
+from modules.data_plane.domain.mercado import PREFIJO_POLYMARKET
 from modules.data_plane.domain.sensibilidad import (
     ResultadoSensibilidad,
     calcular_sensibilidad as estimar_sensibilidad,
@@ -56,34 +57,33 @@ def crear_servidor(
             )
         return combinar_evidencia(consulta, locales, en_linea)
 
-    @servidor.tool()
-    def obtener_evidencia(
-        banco: str, fecha_reunion: date, as_of: datetime, modo: ModoConsulta = "local"
-    ) -> ResultadoEvidencia:
-        """Consulta datos macro y documentos oficiales de la Fed.
-
-        fecha_reunion es el día de la decisión según la fecha de Nueva York.
-        as_of es el corte informativo en ISO 8601 con zona horaria.
-        Usa el modo hibrido para combinar la copia local con fuentes oficiales en línea.
-        """
-        return consultar(ConsultaEvidencia(banco, fecha_reunion, as_of), modo)
-
-    @servidor.tool()
-    def obtener_expectativa_mercado(banco: str, fecha_reunion: date, as_of: datetime) -> ResultadoMercado:
-        """Devuelve las probabilidades implícitas de Polymarket para una reunión de la Fed.
-
-        Usa los precios de los contratos observados hasta el corte informado, con su fuente,
-        enlace y hora. Los importes de 50 pb o más se mantienen como categorías del mercado.
-        """
-        consulta = ConsultaEvidencia(banco, fecha_reunion, as_of)
+    def consultar_mercado(consulta: ConsultaEvidencia) -> ResultadoEvidencia:
         try:
             proveedor = mercado if mercado is not None else MercadoPolymarket(paginas or Paginas(_ruta_cache()))
             return proveedor.consultar(consulta)
         except (OSError, ErrorSQLite):
-            return ResultadoMercado(
-                fecha_reunion=fecha_reunion, as_of=as_of, estado="no_disponible",
-                aviso="No se pudo abrir la caché de mercado.",
+            return filtrar_evidencia(
+                consulta, (), ["Polymarket: no se pudo abrir la caché de mercado."],
             )
+
+    @servidor.tool()
+    def obtener_evidencia(
+        banco: str, fecha_reunion: date, as_of: datetime, modo: ModoConsulta = "local"
+    ) -> ResultadoEvidencia:
+        """Consulta datos macro, documentos de la Fed y probabilidades de mercado.
+
+        fecha_reunion es el día de la decisión según la fecha de Nueva York.
+        as_of es el corte informativo en ISO 8601 con zona horaria.
+        En modo hibrido, la respuesta incluye las probabilidades disponibles al corte.
+        """
+        consulta = ConsultaEvidencia(banco, fecha_reunion, as_of)
+        if modo == "local":
+            return consultar(consulta, modo)
+        mercado = consultar_mercado(consulta)
+        oficial = consultar(consulta, modo)
+        return combinar_evidencia(
+            consulta, oficial.evidencia, replace(mercado, avisos=[*oficial.avisos, *mercado.avisos]),
+        )
 
     @servidor.tool()
     def verificar_cifra(
@@ -93,10 +93,14 @@ def crear_servidor(
         """Compara una cifra citada con el registro identificado en la evidencia del corte.
 
         La afirmación debe indicar la cifra y sus unidades tal como se citaron.
-        Devuelve los campos discrepantes, la URL oficial y el localizador de la cifra.
+        Devuelve los campos discrepantes, la URL de la fuente y el localizador de la cifra.
         Usa el mismo modo y corte que en obtener_evidencia.
         """
-        resultado = consultar(ConsultaEvidencia(banco, fecha_reunion, as_of), modo)
+        consulta = ConsultaEvidencia(banco, fecha_reunion, as_of)
+        if modo == "hibrido" and afirmacion.source_id.startswith(PREFIJO_POLYMARKET):
+            resultado = consultar_mercado(consulta)
+        else:
+            resultado = consultar(consulta, modo)
         return contrastar_cifra(afirmacion, resultado.evidencia)
 
     @servidor.tool()

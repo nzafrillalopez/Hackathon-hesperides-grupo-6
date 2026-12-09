@@ -4,18 +4,20 @@ from itertools import chain
 from ..domain.evidencia import (
     ConsultaEvidencia,
     DatoMacro,
+    DatoMercado,
     DocumentoFed,
     FuenteNoDisponible,
+    RegistroEvidencia,
     ResultadoEvidencia,
 )
 
-FuenteEvidencia = Callable[[ConsultaEvidencia], DatoMacro | DocumentoFed | None]
+FuenteEvidencia = Callable[[ConsultaEvidencia], RegistroEvidencia | None]
 
 
 def obtener_evidencia(
     consulta: ConsultaEvidencia, fuentes: Mapping[str, FuenteEvidencia]
 ) -> ResultadoEvidencia:
-    evidencia: list[DatoMacro | DocumentoFed] = []
+    evidencia: list[RegistroEvidencia] = []
     avisos: list[str] = []
     for nombre, cargar in fuentes.items():
         try:
@@ -32,7 +34,7 @@ def obtener_evidencia(
 
 def filtrar_evidencia(
     consulta: ConsultaEvidencia,
-    registros: Iterable[DatoMacro | DocumentoFed],
+    registros: Iterable[RegistroEvidencia],
     avisos: Iterable[str] = (),
 ) -> ResultadoEvidencia:
     return ResultadoEvidencia(
@@ -48,7 +50,12 @@ def filtrar_evidencia(
     )
 
 
-def _eligible(consulta: ConsultaEvidencia, registro: DatoMacro | DocumentoFed) -> bool:
+def _eligible(consulta: ConsultaEvidencia, registro: RegistroEvidencia) -> bool:
+    if isinstance(registro, DatoMercado):
+        return (
+            registro.periodo == consulta.fecha_reunion.isoformat()
+            and registro.fecha_publicacion <= consulta.as_of
+        )
     if isinstance(registro, DocumentoFed):
         return (
             registro.fecha_publicacion <= consulta.as_of
@@ -69,13 +76,13 @@ def _eligible(consulta: ConsultaEvidencia, registro: DatoMacro | DocumentoFed) -
 
 def combinar_evidencia(
     consulta: ConsultaEvidencia,
-    registros_locales: Iterable[DatoMacro | DocumentoFed],
+    registros_locales: Iterable[RegistroEvidencia],
     resultado_en_linea: ResultadoEvidencia,
 ) -> ResultadoEvidencia:
     candidatos = filtrar_evidencia(
         consulta, chain(registros_locales, resultado_en_linea.evidencia)
     ).evidencia
-    evidencia: list[DatoMacro | DocumentoFed] = []
+    evidencia: list[RegistroEvidencia] = []
     ids = set()
     cifras = set()
     for registro in candidatos:

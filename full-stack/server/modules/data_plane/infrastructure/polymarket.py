@@ -6,8 +6,9 @@ from sqlite3 import Error as ErrorSQLite
 
 import httpx
 
-from ..domain.evidencia import ConsultaEvidencia, FuenteNoDisponible, HORA_FED
-from ..domain.mercado import DireccionMercado, EscenarioMercado, ExpectativaMercado, ResultadoMercado
+from ..application.obtener_evidencia import filtrar_evidencia
+from ..domain.evidencia import ConsultaEvidencia, FuenteNoDisponible, HORA_FED, ResultadoEvidencia
+from ..domain.mercado import PREFIJO_POLYMARKET, DireccionMercado, EscenarioMercado, ExpectativaMercado
 from .paginas import Paginas
 
 
@@ -72,35 +73,38 @@ class MercadoPolymarket:
         self.paginas = paginas
         self.solicitar = solicitar
 
-    def consultar(self, consulta: ConsultaEvidencia) -> ResultadoMercado:
+    def consultar(self, consulta: ConsultaEvidencia) -> ResultadoEvidencia:
         fecha, corte = consulta.fecha_reunion, consulta.as_of
-        respuesta = {"fecha_reunion": fecha, "as_of": corte}
         if corte > datetime.now(UTC):
-            return ResultadoMercado(**respuesta, estado="no_disponible", aviso="El corte está en el futuro.")
+            return _resultado(consulta, aviso="El corte está en el futuro.")
         # Los comunicados de las reuniones programadas salen a las 14:00 en Nueva York.
         if corte >= datetime.combine(fecha, time(14), HORA_FED):
-            return ResultadoMercado(
-                **respuesta, estado="no_disponible", aviso="Usa un corte anterior al anuncio de la Fed."
-            )
+            return _resultado(consulta, aviso="Usa un corte anterior al anuncio de la Fed.")
 
         clave = f"polymarket:fomc:{fecha}"
-        previa = self._leer_cache(clave, consulta)
-        if previa is not None and corte - _primera_observacion(previa) <= VIGENCIA:
-            return _resultado(consulta, previa, desde_cache=True)
+        clave_corte = f"{clave}:{corte.astimezone(UTC).isoformat()}"
+        congelada = self._leer_cache(clave_corte, consulta)
+        if congelada is not None:
+            return _resultado(consulta, congelada)
 
+        expectativa = self._leer_cache(clave, consulta)
+        aviso = None
+        if expectativa is None or corte - _primera_observacion(expectativa) > VIGENCIA:
+            try:
+                expectativa = self._descargar(consulta)
+            except FuenteNoDisponible as error:
+                if expectativa is None:
+                    return _resultado(consulta, aviso=str(error))
+                aviso = str(error)
         try:
-            expectativa = self._descargar(consulta)
-        except FuenteNoDisponible as error:
-            if previa is not None:
-                return _resultado(consulta, previa, desde_cache=True, aviso=str(error))
-            return ResultadoMercado(**respuesta, estado="no_disponible", aviso=str(error))
-
-        try:
+            # El analista y el auditor pueden consultar el mismo corte en procesos distintos.
+            self.paginas.guardar_captura(clave_corte, corte, expectativa.model_dump_json())
+            expectativa = self._leer_cache(clave_corte, consulta) or expectativa
             observacion = max(e.observado_en for e in expectativa.escenarios)
             self.paginas.guardar_captura(clave, observacion, expectativa.model_dump_json())
         except ErrorSQLite:
-            return _resultado(consulta, expectativa, aviso="La lectura de mercado no se pudo guardar en caché.")
-        return _resultado(consulta, expectativa)
+            aviso = "La lectura de mercado no se pudo guardar en caché."
+        return _resultado(consulta, expectativa, aviso=aviso)
 
     def _leer_cache(self, clave: str, consulta: ConsultaEvidencia) -> ExpectativaMercado | None:
         try:
@@ -163,7 +167,7 @@ class MercadoPolymarket:
             if max(instantes) - min(instantes) > VIGENCIA.total_seconds():
                 raise FuenteNoDisponible("Las cotizaciones de los contratos están demasiado separadas en el tiempo.")
             return ExpectativaMercado(
-                source_id=f"polymarket-{slug}", url=f"https://polymarket.com/event/{slug}", fecha_reunion=fecha,
+                source_id=f"{PREFIJO_POLYMARKET}{slug}", url=f"https://polymarket.com/event/{slug}", fecha_reunion=fecha,
                 escenarios=[
                     EscenarioMercado(
                         contrato=etiqueta, direccion=direccion, precio=puntos[token]["p"],
@@ -181,15 +185,11 @@ def _primera_observacion(expectativa: ExpectativaMercado) -> datetime:
 
 
 def _resultado(
-    consulta: ConsultaEvidencia, expectativa: ExpectativaMercado, *,
-    desde_cache: bool = False, aviso: str | None = None,
-) -> ResultadoMercado:
-    antiguedad = consulta.as_of - _primera_observacion(expectativa)
-    if aviso is None and antiguedad > VIGENCIA:
-        aviso = "Los últimos precios disponibles tenían más de dos minutos al corte."
-    return ResultadoMercado(
-        fecha_reunion=consulta.fecha_reunion, as_of=consulta.as_of,
-        estado="cache" if desde_cache else "disponible", expectativa=expectativa,
-        probabilidad_por_direccion=expectativa.probabilidad_por_direccion,
-        antiguedad_segundos=antiguedad.total_seconds(), aviso=aviso,
-    )
+    consulta: ConsultaEvidencia, expectativa: ExpectativaMercado | None = None, *, aviso: str | None = None,
+) -> ResultadoEvidencia:
+    registros = ()
+    if expectativa is not None:
+        registros = expectativa.registros()
+        if aviso is None and consulta.as_of - _primera_observacion(expectativa) > VIGENCIA:
+            aviso = "Los últimos precios disponibles tenían más de dos minutos al corte."
+    return filtrar_evidencia(consulta, registros, [f"Polymarket: {aviso}"] if aviso is not None else ())
