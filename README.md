@@ -35,9 +35,14 @@ Python 3.12. Todo se ejecuta desde `full-stack/server`.
 ```powershell
 cd full-stack/server
 python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt     # macOS/Linux: .venv/bin/python
+.\.venv\Scripts\python -m pip install -r requirements.txt     # macOS/Linux: .venv/bin/python
 Copy-Item .env.example .env                                  # macOS/Linux: cp .env.example .env
 ```
+
+En PowerShell la ruta necesita `.\` delante: sin él, `.venv\Scripts\python` da el error
+«El módulo '.venv' no pudo cargarse». Para activar el entorno y escribir solo `python`:
+`.\.venv\Scripts\Activate.ps1` (si lo bloquea la política de ejecución, una vez:
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`).
 
 Rellena `GEMINI_API_KEY` y `GROQ_API_KEY` en `.env` con las claves del equipo, que se piden
 por **mensaje privado**. El `.env` está en `.gitignore`: **nunca subas una clave**, el repositorio
@@ -123,13 +128,14 @@ local, auditor sin modelo para aislar el protocolo, `apps/medir_a2a.py`):
 
 ## Pruebas por terminal
 
-Todo desde `full-stack/server`. En PowerShell, `.venv\Scripts\python`; en macOS/Linux,
+Todo desde `full-stack/server`. En PowerShell, `.\.venv\Scripts\python` (con `.\` delante, o activa el
+entorno con `.\.venv\Scripts\Activate.ps1` y usa `python`); en macOS/Linux,
 `.venv/bin/python`. Los pasos 1 y 6 no gastan cuota; el resto, unas 2 llamadas por ejecución.
 
 **1. Tests automáticos** (unos 15 s, sin red ni modelos):
 
 ```powershell
-.venv\Scripts\python -m pytest -q
+.\.venv\Scripts\python -m pytest -q
 ```
 
 Esperado: `99 passed, 3 skipped`. Los 3 saltados llaman a modelos reales.
@@ -138,13 +144,13 @@ Esperado: `99 passed, 3 skipped`. Los 3 saltados llaman a modelos reales.
 el de Claude se salta si no hay `ANTHROPIC_API_KEY`):
 
 ```powershell
-$env:ANALISTA_EN_VIVO="1"; .venv\Scripts\python -m pytest -s -k "EnVivo" ; Remove-Item Env:ANALISTA_EN_VIVO
+$env:ANALISTA_EN_VIVO="1"; .\.venv\Scripts\python -m pytest -s -k "EnVivo" ; Remove-Item Env:ANALISTA_EN_VIVO
 ```
 
 **3. Solo el analista**, sin auditor:
 
 ```powershell
-.venv\Scripts\python -m apps.analista --reunion 2026-12-09 --as-of 2026-12-08T23:59:00-05:00 --valor 10000000 --duracion 6.5
+.\.venv\Scripts\python -m apps.analista --reunion 2026-12-09 --as-of 2026-12-08T23:59:00-05:00 --valor 10000000 --duracion 6.5
 ```
 
 Los eventos salen uno por línea (stderr) y la propuesta en JSON al final (stdout).
@@ -153,10 +159,10 @@ Los eventos salen uno por línea (stderr) y la propuesta en JSON al final (stdou
 
 ```powershell
 # Terminal A: el auditor
-.venv\Scripts\python -m apps.auditor --puerto 8001
+.\.venv\Scripts\python -m apps.auditor --puerto 8001
 
 # Terminal B: el analista enviando la propuesta al auditor
-.venv\Scripts\python -m apps.analista --reunion 2026-12-09 --as-of 2026-12-08T23:59:00-05:00 --valor 10000000 --duracion 6.5 --auditor http://127.0.0.1:8001
+.\.venv\Scripts\python -m apps.analista --reunion 2026-12-09 --as-of 2026-12-08T23:59:00-05:00 --valor 10000000 --duracion 6.5 --auditor http://127.0.0.1:8001
 ```
 
 Esperado: eventos `solicitud → evidencia → propuesta → sensibilidad → dictamen → resultado`
@@ -177,15 +183,15 @@ por el arranque en frío de Python y del servidor MCP; el flujo en sí, unos 10�
 
 ```powershell
 # Terminal A
-$env:GEMINI_API_KEY=""; $env:GROQ_API_KEY=""; .venv\Scripts\python -m apps.auditor --puerto 8001
+$env:GEMINI_API_KEY=""; $env:GROQ_API_KEY=""; .\.venv\Scripts\python -m apps.auditor --puerto 8001
 # Terminal B
-.venv\Scripts\python -m apps.medir_a2a --auditor http://127.0.0.1:8001 --veces 30
+.\.venv\Scripts\python -m apps.medir_a2a --auditor http://127.0.0.1:8001 --veces 30
 ```
 
 **Cuota gastada en esta máquina:**
 
 ```powershell
-.venv\Scripts\python -c "from modules.engine.infrastructure.cuota import Cuota, ruta_cuota; c = Cuota(ruta_cuota(), 10, 40); print({p: c.usadas(p) for p in ('gemini', 'groq')})"
+.\.venv\Scripts\python -c "from modules.engine.infrastructure.cuota import Cuota, ruta_cuota; c = Cuota(ruta_cuota(), 10, 40); print({p: c.usadas(p) for p in ('gemini', 'groq')})"
 ```
 
 Muestra `(última hora, último día)` por clave. Si se agota, el analista lo dice en el evento
