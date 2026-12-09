@@ -32,12 +32,14 @@ class DatoMacro:
     periodo: str
     unidad: str
     valor: float
-    fecha_publicacion: datetime
+    fecha_publicacion: datetime | None
     url: str
     localizador: str
     tipo: Literal["macro"] = "macro"
     base_comparacion: str | None = None
     desestacionalizado: bool | None = None
+    fecha_version: date | None = None
+    disponible_desde: datetime | None = None
 
 
 @dataclass(frozen=True)

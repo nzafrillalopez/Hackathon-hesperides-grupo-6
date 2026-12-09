@@ -1,0 +1,73 @@
+import gzip
+import sqlite3
+import time
+from collections.abc import Callable
+from contextlib import closing
+from datetime import timedelta
+from http.client import HTTPException
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from ..domain.evidencia import FuenteNoDisponible
+
+VIGENCIA_INDICE = timedelta(minutes=2)
+VIGENCIA_DOCUMENTO = timedelta(hours=24)
+LIMITE_RESPUESTA = 4 * 1024 * 1024
+
+
+def descargar_texto(url: str) -> str:
+    solicitud = Request(
+        url,
+        headers={"User-Agent": "HackathonEvidence/1.0"},
+    )
+    try:
+        with urlopen(solicitud, timeout=10) as respuesta:
+            if respuesta.headers.get("Content-Encoding") == "gzip":
+                with gzip.GzipFile(fileobj=respuesta) as contenido:
+                    datos = contenido.read(LIMITE_RESPUESTA + 1)
+            else:
+                datos = respuesta.read(LIMITE_RESPUESTA + 1)
+            if len(datos) > LIMITE_RESPUESTA:
+                raise FuenteNoDisponible("La página oficial supera el tamaño admitido.")
+            return datos.decode(respuesta.headers.get_content_charset() or "utf-8")
+    except HTTPError as error:
+        raise FuenteNoDisponible(f"La fuente oficial devolvió HTTP {error.code}.") from error
+    except (OSError, HTTPException, EOFError, UnicodeError) as error:
+        raise FuenteNoDisponible("No se pudo leer la página oficial.") from error
+
+
+class Paginas:
+    """Caché HTTP por URL; nunca decide elegibilidad temporal de una publicación."""
+
+    def __init__(
+        self, archivo: Path, descargar: Callable[[str], str] = descargar_texto
+    ) -> None:
+        archivo.parent.mkdir(parents=True, exist_ok=True)
+        self.archivo = archivo
+        self.descargar = descargar
+        with closing(sqlite3.connect(archivo)) as db, db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS paginas "
+                "(url TEXT PRIMARY KEY, contenido TEXT NOT NULL, descargado REAL NOT NULL)"
+            )
+
+    def obtener(self, url: str, vigencia: timedelta) -> str:
+        with closing(sqlite3.connect(self.archivo)) as db:
+            pagina = db.execute(
+                "SELECT contenido, descargado FROM paginas WHERE url = ?", (url,)
+            ).fetchone()
+        inicio = time.time()
+        if pagina is not None and inicio - pagina[1] < vigencia.total_seconds():
+            return pagina[0]
+
+        contenido = self.descargar(url)
+        with closing(sqlite3.connect(self.archivo)) as db, db:
+            db.execute(
+                "INSERT INTO paginas VALUES (?, ?, ?) "
+                "ON CONFLICT(url) DO UPDATE SET "
+                "contenido = excluded.contenido, descargado = excluded.descargado "
+                "WHERE excluded.descargado >= paginas.descargado",
+                (url, contenido, inicio),
+            )
+        return contenido

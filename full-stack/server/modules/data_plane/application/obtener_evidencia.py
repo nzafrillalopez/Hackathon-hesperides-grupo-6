@@ -1,4 +1,5 @@
 from collections.abc import Callable, Iterable, Mapping
+from itertools import chain
 
 from ..domain.evidencia import (
     ConsultaEvidencia,
@@ -41,11 +42,56 @@ def filtrar_evidencia(
         evidencia=[
             registro
             for registro in registros
-            if registro.fecha_publicacion <= consulta.as_of
-            and (
-                not isinstance(registro, DocumentoFed)
-                or registro.fecha_reunion < consulta.fecha_reunion
-            )
+            if _eligible(consulta, registro)
         ],
         avisos=list(avisos),
+    )
+
+
+def _eligible(consulta: ConsultaEvidencia, registro: DatoMacro | DocumentoFed) -> bool:
+    if isinstance(registro, DocumentoFed):
+        return (
+            registro.fecha_publicacion <= consulta.as_of
+            and registro.fecha_reunion < consulta.fecha_reunion
+        )
+    fechas = [
+        fecha for fecha in (registro.fecha_publicacion, registro.disponible_desde)
+        if fecha is not None
+    ]
+    if not fechas:
+        return False
+    disponible = max(fechas)
+    return disponible <= consulta.as_of and (
+        registro.fecha_version is None
+        or registro.fecha_version <= consulta.as_of.astimezone(disponible.tzinfo).date()
+    )
+
+
+def combinar_evidencia(
+    consulta: ConsultaEvidencia,
+    registros_locales: Iterable[DatoMacro | DocumentoFed],
+    resultado_en_linea: ResultadoEvidencia,
+) -> ResultadoEvidencia:
+    candidatos = filtrar_evidencia(
+        consulta, chain(registros_locales, resultado_en_linea.evidencia)
+    ).evidencia
+    evidencia: list[DatoMacro | DocumentoFed] = []
+    ids = set()
+    cifras = set()
+    for registro in candidatos:
+        if registro.source_id in ids:
+            continue
+        if isinstance(registro, DatoMacro):
+            clave = (
+                registro.indicador, registro.periodo, registro.unidad,
+                registro.base_comparacion, registro.desestacionalizado, registro.valor,
+            )
+            if clave in cifras:
+                continue
+            cifras.add(clave)
+        ids.add(registro.source_id)
+        evidencia.append(registro)
+    return ResultadoEvidencia(
+        banco="Fed", fecha_reunion=consulta.fecha_reunion, as_of=consulta.as_of,
+        evidencia=evidencia, avisos=resultado_en_linea.avisos,
     )
