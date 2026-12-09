@@ -14,6 +14,12 @@ from .pronosticador_groq import PronosticadorGroq
 # Límites por defecto de cada clave compartida. Una previsión auditada usa unas dos llamadas.
 POR_HORA = 10
 POR_DIA = 40
+# Una respuesta normal de Gemini tarda 4-12 s: más de esto suele ser saturación, y es
+# mejor pasar al siguiente que esperar. Peor caso hasta Groq: 25 + 15 s, y solo una vez,
+# porque después la cadena salta durante PAUSA_S a los proveedores que acaban de fallar.
+ESPERA_GEMINI_S = 25.0
+ESPERA_LIGERO_S = 15.0
+PAUSA_S = 120
 CLAVES_PROVEEDORES = ("GEMINI_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY")
 
 
@@ -53,10 +59,14 @@ def crear_pronosticador() -> PronosticadorEnCadena:
         cuota = _cuota("GEMINI")
         eslabones += [
             PronosticadorLimitado(
-                PronosticadorGemini(modelo=MODELO_GEMINI), cuota, clave="gemini"
+                PronosticadorGemini(modelo=MODELO_GEMINI, espera_s=ESPERA_GEMINI_S),
+                cuota,
+                clave="gemini",
             ),
             PronosticadorLimitado(
-                PronosticadorGemini(modelo=MODELO_GEMINI_LIGERO, max_tokens=4000, espera_s=30.0),
+                PronosticadorGemini(
+                    modelo=MODELO_GEMINI_LIGERO, max_tokens=4000, espera_s=ESPERA_LIGERO_S
+                ),
                 cuota,
                 clave="gemini",
             ),
@@ -75,7 +85,7 @@ def crear_pronosticador() -> PronosticadorEnCadena:
             "No hay ningún proveedor configurado: define GEMINI_API_KEY, GROQ_API_KEY o "
             "ANTHROPIC_API_KEY en full-stack/server/.env (ver .env.example)."
         )
-    return PronosticadorEnCadena(eslabones)
+    return PronosticadorEnCadena(eslabones, pausa_s=_entero("PAUSA_PROVEEDOR_S", PAUSA_S))
 
 
 def crear_auditor(herramientas: HerramientasAuditoria) -> Auditor:

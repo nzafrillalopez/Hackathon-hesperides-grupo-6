@@ -31,7 +31,6 @@ from starlette.applications import Starlette
 from ..application.analista import ErrorAnalista
 from ..application.auditor import Auditor, AuditorNoDisponible
 from ..domain.dictamen import Dictamen, SolicitudAuditoria
-
 RUTA_RPC = "/a2a"
 JSON = "application/json"
 registro = logging.getLogger(__name__)

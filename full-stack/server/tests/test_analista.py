@@ -168,8 +168,8 @@ class AnalistaStdioTests(unittest.IsolatedAsyncioTestCase):
 
 
 @unittest.skipUnless(
-    os.environ.get("ANALISTA_EN_VIVO") == "1",
-    "Llama a la API de Claude y tiene coste: activar con ANALISTA_EN_VIVO=1.",
+    os.environ.get("ANALISTA_EN_VIVO") == "1" and os.environ.get("ANTHROPIC_API_KEY"),
+    "Llama a la API de Claude y tiene coste: activar con ANALISTA_EN_VIVO=1 y ANTHROPIC_API_KEY.",
 )
 class AnalistaEnVivoTests(unittest.IsolatedAsyncioTestCase):
     async def test_claude_entrega_una_propuesta_valida(self) -> None:

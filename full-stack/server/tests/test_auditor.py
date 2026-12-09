@@ -1,6 +1,7 @@
 import os
 import unittest
 from collections.abc import Sequence
+from dataclasses import replace
 
 import httpx
 
@@ -144,6 +145,17 @@ class AuditorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((nota.tipo, nota.severidad), ("revision", "info"))
         self.assertIn("Cuota local de gemini agotada", nota.mensaje)
         self.assertIsNone(dictamen.modelo_revision)
+
+    async def test_el_dictamen_cuenta_que_la_revision_uso_un_respaldo(self) -> None:
+        class ConRespaldo(RevisorGuionado):
+            async def generar(self, sistema, texto, formato):
+                generacion = await super().generar(sistema, texto, formato)
+                return replace(generacion, fallos_previos=("gemini: no respondió en 25 s",))
+
+        dictamen = await self.auditar(propuesta(), ConRespaldo(revision()))
+        self.assertEqual(dictamen.estado, "aprobado")
+        [nota] = dictamen.observaciones
+        self.assertIn("revisor-guionado porque antes fallaron: gemini", nota.mensaje)
 
 
 class TransporteContador(httpx.AsyncBaseTransport):

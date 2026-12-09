@@ -74,13 +74,44 @@ class CadenaTests(unittest.IsolatedAsyncioTestCase):
     async def test_una_ejecucion_nueva_vuelve_a_empezar_por_el_principal(self) -> None:
         opus = Nombrado("opus", ProveedorNoDisponible("caído"), borrador({0: 1.0}))
         groq = Nombrado("groq", borrador({0: 1.0}))
-        cadena = PronosticadorEnCadena([opus, groq])
+        cadena = PronosticadorEnCadena([opus, groq], pausa_s=0)
         evidencia = await evidencia_demo()
         primera = await cadena.proponer(solicitud(), evidencia, [])
         otra = solicitud().model_copy(update={"run_id": "run-otra"})
         segunda = await cadena.proponer(otra, evidencia, ["corrige"])
         self.assertEqual((primera.modelo, segunda.modelo), ("guionado", "guionado"))
         self.assertEqual((len(opus.llamadas), len(groq.llamadas)), (2, 1))
+
+    async def test_un_proveedor_que_falla_se_salta_durante_la_pausa(self) -> None:
+        ahora = [1000.0]
+        gemini = Nombrado("gemini", ProveedorNoDisponible("no respondió en 25 s"),
+                          borrador({0: 1.0}))
+        groq = Nombrado("groq", *[borrador({0: 1.0})] * 3)
+        cadena = PronosticadorEnCadena([gemini, groq], pausa_s=120, reloj=lambda: ahora[0])
+        evidencia = await evidencia_demo()
+
+        await cadena.proponer(solicitud(), evidencia, [])
+        ahora[0] += 60
+        otra = solicitud().model_copy(update={"run_id": "run-otra"})
+        respuesta = await cadena.proponer(otra, evidencia, [])
+        # Dentro de la pausa no se le vuelve a esperar, pero el evento lo cuenta.
+        self.assertEqual(len(gemini.llamadas), 1)
+        self.assertEqual(respuesta.fallos_previos, ("gemini: en pausa 60 s tras un fallo.",))
+
+        ahora[0] += 61
+        tercera = solicitud().model_copy(update={"run_id": "run-tercera"})
+        respuesta = await cadena.proponer(tercera, evidencia, [])
+        # Pasada la pausa se le vuelve a probar, y como responde deja de estar en pausa.
+        self.assertEqual((len(gemini.llamadas), respuesta.fallos_previos), (2, ()))
+
+    async def test_el_ultimo_proveedor_nunca_se_salta(self) -> None:
+        groq = Nombrado("groq", ProveedorNoDisponible("429"), borrador({0: 1.0}))
+        cadena = PronosticadorEnCadena([groq], pausa_s=120, reloj=lambda: 0.0)
+        evidencia = await evidencia_demo()
+        with self.assertRaises(ProveedorNoDisponible):
+            await cadena.proponer(solicitud(), evidencia, [])
+        respuesta = await cadena.proponer(solicitud(), evidencia, [])
+        self.assertEqual((len(groq.llamadas), respuesta.fallos_previos), (2, ()))
 
     async def test_si_el_que_respondio_cae_en_la_correccion_sigue_adelante(self) -> None:
         opus = Nombrado("opus", ProveedorNoDisponible("caído"))

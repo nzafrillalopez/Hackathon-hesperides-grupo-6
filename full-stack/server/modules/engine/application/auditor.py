@@ -118,7 +118,14 @@ class Auditor:
                 mensaje=f"Revisión del razonamiento no disponible: {error}",
             )], None
         conocidos = {registro.source_id for registro in evidencia.evidencia}
-        return [
+        respaldo = [Observacion(
+            tipo="revision", severidad="info",
+            mensaje=(
+                f"Revisión hecha con {generacion.modelo} porque antes fallaron: "
+                + " | ".join(generacion.fallos_previos)
+            ),
+        )] if generacion.fallos_previos else []
+        return respaldo + [
             Observacion(
                 tipo=o.tipo,
                 severidad=o.severidad,

@@ -106,12 +106,23 @@ class PronosticadorEnCadena:
 
     MAX_EJECUCIONES_RECORDADAS = 256
 
-    def __init__(self, eslabones: Sequence[Pronosticador]) -> None:
+    def __init__(
+        self,
+        eslabones: Sequence[Pronosticador],
+        pausa_s: float = 120.0,
+        reloj: Callable[[], float] = time.monotonic,
+    ) -> None:
+        """`pausa_s`: tras fallar, un proveedor se salta durante ese tiempo para no volver a
+        esperar su error en cada llamada. El último eslabón nunca se salta."""
         if not eslabones:
             raise ValueError("La cadena necesita al menos un proveedor.")
         self.eslabones = list(eslabones)
+        self.pausa_s = pausa_s
+        self.reloj = reloj
         # run_id -> posición del último proveedor que respondió en esa ejecución.
         self._respondio: dict[str, int] = {}
+        # posición -> instante (según `reloj`) hasta el que se salta ese proveedor.
+        self._pausado_hasta: dict[int, float] = {}
 
     @property
     def nombre(self) -> str:
@@ -144,13 +155,21 @@ class PronosticadorEnCadena:
     ) -> R:
         inicio = self._respondio.get(run_id, 0) if reanudar and run_id else 0
         fallos: list[str] = []
+        ultimo = len(self.eslabones) - 1
         for posicion in range(inicio, len(self.eslabones)):
             eslabon = self.eslabones[posicion]
+            restante = self._pausado_hasta.get(posicion, 0.0) - self.reloj()
+            if restante > 0 and posicion < ultimo:
+                fallos.append(f"{_nombre(eslabon)}: en pausa {restante:.0f} s tras un fallo.")
+                continue
             try:
                 respuesta = await llamar(eslabon)
             except ProveedorNoDisponible as error:
                 fallos.append(f"{_nombre(eslabon)}: {error}")
+                if self.pausa_s > 0:
+                    self._pausado_hasta[posicion] = self.reloj() + self.pausa_s
                 continue
+            self._pausado_hasta.pop(posicion, None)
             if run_id:
                 self._recordar(run_id, posicion)
             return replace(respuesta, fallos_previos=(*respuesta.fallos_previos, *fallos))
