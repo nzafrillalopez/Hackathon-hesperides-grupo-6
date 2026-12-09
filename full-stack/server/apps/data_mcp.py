@@ -9,6 +9,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from modules.data_plane.application.obtener_evidencia import combinar_evidencia, filtrar_evidencia
 from modules.data_plane.domain.evidencia import ConsultaEvidencia, ResultadoEvidencia
+from modules.data_plane.domain.mercado import ResultadoMercado
 from modules.data_plane.domain.sensibilidad import (
     ResultadoSensibilidad,
     calcular_sensibilidad as estimar_sensibilidad,
@@ -21,6 +22,7 @@ from modules.data_plane.domain.verificacion import (
 from modules.data_plane.infrastructure.evidencia_local import ARCHIVO_DEMO, leer_copia_local
 from modules.data_plane.infrastructure.fuentes_fed import consultar_fuentes_fed
 from modules.data_plane.infrastructure.paginas import Paginas
+from modules.data_plane.infrastructure.polymarket import MercadoPolymarket
 
 
 ModoConsulta = Literal["local", "hibrido"]
@@ -31,7 +33,12 @@ def _ruta_cache() -> Path:
     return Path(os.environ.get("DATA_PLANE_CACHE", directorio / "hackathon" / "fuentes.sqlite3"))
 
 
-def crear_servidor(archivo: Path = ARCHIVO_DEMO, paginas: Paginas | None = None) -> MCPServer:
+def crear_servidor(
+    archivo: Path = ARCHIVO_DEMO,
+    paginas: Paginas | None = None,
+    *,
+    mercado: MercadoPolymarket | None = None,
+) -> MCPServer:
     fecha_copia, registros = leer_copia_local(archivo)
     servidor = MCPServer("hackathon-evidencia")
 
@@ -60,6 +67,23 @@ def crear_servidor(archivo: Path = ARCHIVO_DEMO, paginas: Paginas | None = None)
         Usa el modo hibrido para combinar la copia local con fuentes oficiales en línea.
         """
         return consultar(ConsultaEvidencia(banco, fecha_reunion, as_of), modo)
+
+    @servidor.tool()
+    def obtener_expectativa_mercado(banco: str, fecha_reunion: date, as_of: datetime) -> ResultadoMercado:
+        """Devuelve las probabilidades implícitas de Polymarket para una reunión de la Fed.
+
+        Usa los precios de los contratos observados hasta el corte informado, con su fuente,
+        enlace y hora. Los importes de 50 pb o más se mantienen como categorías del mercado.
+        """
+        consulta = ConsultaEvidencia(banco, fecha_reunion, as_of)
+        try:
+            proveedor = mercado if mercado is not None else MercadoPolymarket(paginas or Paginas(_ruta_cache()))
+            return proveedor.consultar(consulta)
+        except (OSError, ErrorSQLite):
+            return ResultadoMercado(
+                fecha_reunion=fecha_reunion, as_of=as_of, estado="no_disponible",
+                aviso="No se pudo abrir la caché de mercado.",
+            )
 
     @servidor.tool()
     def verificar_cifra(

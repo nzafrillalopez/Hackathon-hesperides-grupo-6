@@ -1,9 +1,11 @@
 import os
 import unittest
 from collections.abc import Sequence
+from unittest.mock import Mock
 
 from apps.data_mcp import crear_servidor
 from modules.data_plane.domain.evidencia import ResultadoEvidencia
+from modules.data_plane.domain.mercado import ResultadoMercado
 from modules.data_plane.domain.sensibilidad import ResultadoSensibilidad
 from modules.engine.application.analista import (
     Analista,
@@ -101,6 +103,25 @@ class AnalistaTests(unittest.IsolatedAsyncioTestCase):
         propuesta_emitida = self.eventos[2]
         self.assertEqual(propuesta_emitida.datos["tokens_entrada"], 100)
         self.assertIsNotNone(propuesta_emitida.duracion_ms)
+
+    async def test_consulta_mercado_por_mcp_y_registra_la_indisponibilidad(self) -> None:
+        peticion = solicitud()
+        mercado = Mock()
+        mercado.consultar.return_value = ResultadoMercado(
+            fecha_reunion=peticion.fecha_reunion, as_of=peticion.as_of,
+            estado="no_disponible", aviso="Polymarket no responde.",
+        )
+        modelo = PronosticadorGuionado(borrador({0: 0.6, 25: 0.4}))
+        async with HerramientasMCP(crear_servidor(mercado=mercado)) as herramientas:
+            analista = Analista(herramientas, modelo, mercado=herramientas)
+            propuesta = await analista.prever(peticion, self.eventos.append)
+
+        consulta, = mercado.consultar.call_args.args
+        self.assertEqual((consulta.fecha_reunion, consulta.as_of), (peticion.fecha_reunion, peticion.as_of))
+        self.assertEqual(self.tipos(), ["solicitud", "evidencia", "mercado", "propuesta", "sensibilidad"])
+        self.assertEqual(self.eventos[2].datos["estado"], "no_disponible")
+        self.assertIsNotNone(self.eventos[2].duracion_ms)
+        self.assertEqual(propuesta.direccion, "mantener")
 
     async def test_movimiento_de_100_pb_bien_respaldado(self) -> None:
         modelo = PronosticadorGuionado(

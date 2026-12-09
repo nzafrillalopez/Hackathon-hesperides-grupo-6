@@ -3,7 +3,7 @@ import sqlite3
 import time
 from collections.abc import Callable
 from contextlib import closing
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError
@@ -38,7 +38,7 @@ def descargar_texto(url: str) -> str:
 
 
 class Paginas:
-    """Caché HTTP por URL; nunca decide elegibilidad temporal de una publicación."""
+    """Caché HTTP e historial de capturas; el dominio decide qué evidencia es elegible."""
 
     def __init__(
         self, archivo: Path, descargar: Callable[[str], str] = descargar_texto
@@ -50,6 +50,37 @@ class Paginas:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS paginas "
                 "(url TEXT PRIMARY KEY, contenido TEXT NOT NULL, descargado REAL NOT NULL)"
+            )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS capturas "
+                "(url TEXT NOT NULL, capturada REAL NOT NULL, contenido TEXT NOT NULL, "
+                "PRIMARY KEY (url, capturada))"
+            )
+
+    def ultima_captura(self, url: str, hasta: datetime) -> tuple[datetime, str] | None:
+        if not self.archivo.is_file():
+            return None
+        ruta = f"{self.archivo.resolve().as_uri()}?mode=ro"
+        with closing(sqlite3.connect(ruta, uri=True)) as db:
+            tabla = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'capturas'"
+            ).fetchone()
+            if tabla is None:
+                return None
+            fila = db.execute(
+                "SELECT capturada, contenido FROM capturas "
+                "WHERE url = ? AND capturada <= ? ORDER BY capturada DESC LIMIT 1",
+                (url, hasta.timestamp()),
+            ).fetchone()
+        if fila is None:
+            return None
+        return datetime.fromtimestamp(fila[0], UTC), fila[1]
+
+    def guardar_captura(self, url: str, capturada: datetime, contenido: str) -> None:
+        with closing(sqlite3.connect(self.archivo)) as db, db:
+            db.execute(
+                "INSERT INTO capturas VALUES (?, ?, ?) ON CONFLICT (url, capturada) DO NOTHING",
+                (url, capturada.timestamp(), contenido),
             )
 
     def obtener(self, url: str, vigencia: timedelta) -> str:

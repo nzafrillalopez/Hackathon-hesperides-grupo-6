@@ -7,9 +7,10 @@ from typing import Any, Self
 from mcp.client import Client
 from mcp.client.stdio import StdioServerParameters
 from mcp.server.mcpserver import MCPServer
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from modules.data_plane.domain.evidencia import ResultadoEvidencia
+from modules.data_plane.domain.mercado import ResultadoMercado
 from modules.data_plane.domain.sensibilidad import ResultadoSensibilidad
 from modules.data_plane.domain.verificacion import AfirmacionCifra, ResultadoVerificacion
 
@@ -67,6 +68,16 @@ class HerramientasMCP:
     async def obtener_evidencia(self, corte: Corte) -> ResultadoEvidencia:
         datos = await self._llamar("obtener_evidencia", _argumentos_corte(corte))
         return _EVIDENCIA.validate_python(datos)
+
+    async def obtener_expectativa_mercado(self, corte: Corte) -> ResultadoMercado:
+        datos = await self._llamar("obtener_expectativa_mercado", {
+            "banco": corte.banco, "fecha_reunion": corte.fecha_reunion.isoformat(),
+            "as_of": corte.as_of.isoformat(),
+        })
+        try:
+            return ResultadoMercado.model_validate(datos)
+        except ValidationError as error:
+            raise ErrorHerramienta("El MCP devolvió una expectativa de mercado inválida.") from error
 
     async def verificar_cifra(
         self, corte: Corte, afirmacion: AfirmacionCifra
