@@ -72,7 +72,11 @@ class CadenaTests(unittest.IsolatedAsyncioTestCase):
 
 class ComposicionTests(unittest.TestCase):
     def test_orden_de_proveedores(self) -> None:
-        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "gsk_prueba"}):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as carpeta, mock.patch.dict(os.environ, {
+            "GROQ_API_KEY": "gsk_prueba", "CUOTA_LLM": f"{carpeta}/cuota.sqlite3",
+        }):
             cadena = crear_pronosticador()
         self.assertEqual(
             cadena.nombre,

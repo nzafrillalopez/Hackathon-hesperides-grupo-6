@@ -49,7 +49,7 @@ class PronosticadorGroq:
         self,
         api_key: str | None = None,
         modelo: str = MODELO_GROQ,
-        max_tokens: int = 8000,
+        max_tokens: int = 4000,
         espera_s: float = 45.0,
         cliente: httpx2.AsyncClient | None = None,
     ) -> None:
