@@ -3,8 +3,9 @@
     python -m apps.analista --reunion 2026-12-09 --as-of 2026-12-08T19:00:00+01:00 \\
         --valor 10000000 --duracion 6.5
 
-Proveedores, en orden: Claude Opus 5.5, Claude Sonnet 5.5 y Groq (si GROQ_API_KEY está
-definida, en el entorno o en full-stack/server/.env).
+Proveedores, en orden y según las claves definidas en el entorno o en full-stack/server/.env:
+Gemini 3.5 Flash y Flash-Lite (GEMINI_API_KEY), Groq (GROQ_API_KEY) y Claude
+(ANTHROPIC_API_KEY, opcional y de pago).
 Los eventos salen por stderr, uno por línea; la propuesta final, por stdout en JSON.
 """
 
@@ -45,7 +46,11 @@ async def ejecutar(argumentos: argparse.Namespace) -> int:
         modo=argumentos.modo,
         cartera={"valor_mercado": argumentos.valor, "duracion_modificada": argumentos.duracion},
     )
-    pronosticador = crear_pronosticador()
+    try:
+        pronosticador = crear_pronosticador()
+    except ValueError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
     print(f"Proveedores: {pronosticador.nombre}", file=sys.stderr)
     try:
         async with HerramientasMCP() as herramientas:

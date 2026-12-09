@@ -94,9 +94,11 @@ class Cuota:
 class PronosticadorLimitado:
     """Envuelve a un proveedor y consume cuota antes de cada llamada."""
 
-    def __init__(self, interno: Pronosticador, cuota: Cuota) -> None:
+    def __init__(self, interno: Pronosticador, cuota: Cuota, clave: str | None = None) -> None:
         self.interno = interno
         self.cuota = cuota
+        # Contador de la cuota: varios modelos con la misma clave de API comparten uno.
+        self.clave = clave
 
     @property
     def nombre(self) -> str:
@@ -108,7 +110,7 @@ class PronosticadorLimitado:
         evidencia: ResultadoEvidencia,
         correcciones: Sequence[str],
     ) -> RespuestaModelo:
-        self.cuota.reservar(self.nombre)
+        self.cuota.reservar(self.clave or self.nombre)
         return await self.interno.proponer(solicitud, evidencia, correcciones)
 
     async def cerrar(self) -> None:

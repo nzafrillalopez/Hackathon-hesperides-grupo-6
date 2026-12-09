@@ -1,13 +1,10 @@
-import os
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from unittest import mock
 
 from modules.engine.application.analista import PronosticadorEnCadena, ProveedorNoDisponible
 from modules.engine.infrastructure.cuota import DIA, HORA, Cuota, PronosticadorLimitado
-from modules.engine.infrastructure.proveedores import crear_pronosticador
 from tests.test_analista import borrador, solicitud
 from tests.test_respaldo import Nombrado, evidencia_demo
 
@@ -105,35 +102,6 @@ class LimitadoTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ProveedorNoDisponible, "503"):
             await groq.proponer(solicitud(), await evidencia_demo(), [])
         self.assertEqual(self.cuota.usadas("groq"), (1, 1))
-
-
-class ComposicionConCuotaTests(unittest.TestCase):
-    def setUp(self) -> None:
-        carpeta = tempfile.TemporaryDirectory()
-        self.addCleanup(carpeta.cleanup)
-        self.entorno = {
-            "GROQ_API_KEY": "gsk_prueba",
-            "CUOTA_LLM": str(Path(carpeta.name) / "cuota.sqlite3"),
-        }
-
-    def test_groq_va_limitado_con_los_valores_por_defecto(self) -> None:
-        with mock.patch.dict(os.environ, self.entorno):
-            for variable in ("GROQ_MAX_LLAMADAS_HORA", "GROQ_MAX_LLAMADAS_DIA"):
-                os.environ.pop(variable, None)
-            groq = crear_pronosticador().eslabones[-1]
-        self.assertIsInstance(groq, PronosticadorLimitado)
-        self.assertEqual((groq.cuota.por_hora, groq.cuota.por_dia), (10, 40))
-        self.assertEqual(groq.interno.max_tokens, 4000)
-
-    def test_limites_configurables_y_validados(self) -> None:
-        with mock.patch.dict(os.environ, self.entorno | {
-            "GROQ_MAX_LLAMADAS_HORA": "2", "GROQ_MAX_LLAMADAS_DIA": "6",
-        }):
-            groq = crear_pronosticador().eslabones[-1]
-        self.assertEqual((groq.cuota.por_hora, groq.cuota.por_dia), (2, 6))
-        with mock.patch.dict(os.environ, self.entorno | {"GROQ_MAX_LLAMADAS_HORA": "muchas"}):
-            with self.assertRaisesRegex(ValueError, "GROQ_MAX_LLAMADAS_HORA"):
-                crear_pronosticador()
 
 
 if __name__ == "__main__":

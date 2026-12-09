@@ -1,12 +1,11 @@
-"""Último respaldo del analista: un modelo abierto servido por Groq.
+"""Respaldo del analista con otro proveedor: un modelo abierto servido por Groq.
 
 Groq expone una API compatible con OpenAI; se llama por HTTP con un cliente reutilizado
-y con salida JSON estricta contra el mismo esquema que usa Claude.
+y con salida JSON estricta contra el mismo esquema que el resto de proveedores.
 """
 
 import os
 from collections.abc import Sequence
-from typing import Any
 
 import httpx2
 from pydantic import ValidationError
@@ -15,23 +14,10 @@ from modules.data_plane.domain.evidencia import ResultadoEvidencia
 
 from ..application.analista import ProveedorNoDisponible, RespuestaModelo
 from ..domain.prevision import BorradorPropuesta, SolicitudPrevision
-from .instrucciones import SISTEMA, mensaje
+from .instrucciones import SISTEMA, esquema_estricto, mensaje
 
 URL_GROQ = "https://api.groq.com/openai/v1/chat/completions"
 MODELO_GROQ = "openai/gpt-oss-120b"
-
-
-def esquema_estricto(nodo: Any) -> Any:
-    """Groq en modo estricto exige additionalProperties false y todo campo obligatorio."""
-    if isinstance(nodo, list):
-        return [esquema_estricto(valor) for valor in nodo]
-    if not isinstance(nodo, dict):
-        return nodo
-    nodo = {clave: esquema_estricto(valor) for clave, valor in nodo.items() if clave != "title"}
-    if nodo.get("type") == "object" and "properties" in nodo:
-        nodo["additionalProperties"] = False
-        nodo["required"] = list(nodo["properties"])
-    return nodo
 
 
 FORMATO = {
@@ -58,6 +44,7 @@ class PronosticadorGroq:
             raise ValueError("Falta GROQ_API_KEY para el respaldo de Groq.")
         self.modelo = modelo
         self.max_tokens = max_tokens
+        self.espera_s = espera_s
         self.cliente = cliente or httpx2.AsyncClient(timeout=espera_s)
         self._cabeceras = {"Authorization": f"Bearer {clave}"}
 
@@ -81,6 +68,10 @@ class PronosticadorGroq:
                 ],
                 "response_format": FORMATO,
             })
+        except httpx2.TimeoutException as error:
+            raise ProveedorNoDisponible(
+                f"Groq no respondió en {self.espera_s:g} s."
+            ) from error
         except httpx2.HTTPError as error:
             raise ProveedorNoDisponible("No se pudo conectar con Groq.") from error
 

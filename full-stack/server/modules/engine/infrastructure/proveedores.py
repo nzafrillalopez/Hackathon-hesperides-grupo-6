@@ -6,11 +6,12 @@ from pathlib import Path
 from ..application.analista import Pronosticador, PronosticadorEnCadena
 from .cuota import Cuota, PronosticadorLimitado, ruta_cuota
 from .pronosticador_claude import PronosticadorClaude
+from .pronosticador_gemini import MODELO_GEMINI, MODELO_GEMINI_LIGERO, PronosticadorGemini
 from .pronosticador_groq import PronosticadorGroq
 
-# Límites por defecto de la clave de Groq compartida. Una previsión usa una o dos llamadas.
-GROQ_POR_HORA = 10
-GROQ_POR_DIA = 40
+# Límites por defecto de cada clave compartida. Una previsión usa una o dos llamadas.
+POR_HORA = 10
+POR_DIA = 40
 
 
 def _entero(variable: str, defecto: int) -> int:
@@ -23,30 +24,54 @@ def _entero(variable: str, defecto: int) -> int:
         raise ValueError(f"{variable} debe ser un número entero, no {valor!r}.") from error
 
 
-def crear_pronosticador() -> PronosticadorEnCadena:
-    """Opus 5.5 -> Sonnet 5.5 con menos esfuerzo y tokens -> Groq con cuota, si hay clave.
+def _cuota(prefijo: str) -> Cuota:
+    return Cuota(
+        ruta_cuota(),
+        por_hora=_entero(f"{prefijo}_MAX_LLAMADAS_HORA", POR_HORA),
+        por_dia=_entero(f"{prefijo}_MAX_LLAMADAS_DIA", POR_DIA),
+    )
 
-    1. Claude Opus 5.5 con esfuerzo alto: el analista principal.
-    2. Claude Sonnet 5.5 con esfuerzo bajo y menos tokens: responde antes y tiene su
-       propio límite de uso, así que cubre la saturación o el límite agotado de Opus.
-       Comparte API y credenciales con el primero: no cubre una caída de Anthropic.
-    3. Groq, otro proveedor y otra clave: cubre la caída o la falta de credenciales
-       de Claude. Solo se añade si GROQ_API_KEY está definida, y con una cuota local
-       (GROQ_MAX_LLAMADAS_HORA, GROQ_MAX_LLAMADAS_DIA) porque la clave es compartida.
+
+def crear_pronosticador() -> PronosticadorEnCadena:
+    """Gemini Flash -> Gemini Flash-Lite -> Groq -> Claude, según las claves disponibles.
+
+    1. Gemini 3.5 Flash con razonamiento bajo: el analista principal.
+    2. Gemini 3.5 Flash-Lite: cubre la saturación (503) o la cuota agotada del primero,
+       que en Gemini va por modelo. Comparte clave: no cubre una clave revocada.
+    3. Groq, otro proveedor y otra clave: cubre que Google falle por completo.
+    4. Claude Opus 5.5 y Sonnet 5.5, solo si ANTHROPIC_API_KEY está definida: es de pago
+       y cada persona usa su propia cuenta de la consola de Anthropic.
+
+    Gemini y Groq usan claves compartidas del equipo y llevan una cuota local cada una
+    (GEMINI_MAX_LLAMADAS_*, GROQ_MAX_LLAMADAS_*); los dos modelos Gemini comparten la suya.
     """
-    eslabones: list[Pronosticador] = [
-        PronosticadorClaude(modelo="claude-opus-5-5", esfuerzo="high", max_tokens=16000),
-        PronosticadorClaude(
-            modelo="claude-sonnet-5-5", esfuerzo="low", max_tokens=4000, espera_s=60.0
-        ),
-    ]
+    eslabones: list[Pronosticador] = []
+    if os.environ.get("GEMINI_API_KEY"):
+        cuota = _cuota("GEMINI")
+        eslabones += [
+            PronosticadorLimitado(
+                PronosticadorGemini(modelo=MODELO_GEMINI), cuota, clave="gemini"
+            ),
+            PronosticadorLimitado(
+                PronosticadorGemini(modelo=MODELO_GEMINI_LIGERO, max_tokens=4000, espera_s=30.0),
+                cuota,
+                clave="gemini",
+            ),
+        ]
     if os.environ.get("GROQ_API_KEY"):
-        cuota = Cuota(
-            ruta_cuota(),
-            por_hora=_entero("GROQ_MAX_LLAMADAS_HORA", GROQ_POR_HORA),
-            por_dia=_entero("GROQ_MAX_LLAMADAS_DIA", GROQ_POR_DIA),
+        eslabones.append(PronosticadorLimitado(PronosticadorGroq(), _cuota("GROQ"), clave="groq"))
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        eslabones += [
+            PronosticadorClaude(modelo="claude-opus-5-5", esfuerzo="high", max_tokens=16000),
+            PronosticadorClaude(
+                modelo="claude-sonnet-5-5", esfuerzo="low", max_tokens=4000, espera_s=60.0
+            ),
+        ]
+    if not eslabones:
+        raise ValueError(
+            "No hay ningún proveedor configurado: define GEMINI_API_KEY, GROQ_API_KEY o "
+            "ANTHROPIC_API_KEY en full-stack/server/.env (ver .env.example)."
         )
-        eslabones.append(PronosticadorLimitado(PronosticadorGroq(), cuota))
     return PronosticadorEnCadena(eslabones)
 
 

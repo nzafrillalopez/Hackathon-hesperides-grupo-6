@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Sequence
+from typing import Any
 
 from pydantic import TypeAdapter
 
@@ -66,3 +67,19 @@ def mensaje(
         )
     partes.append("Entrega la distribución de probabilidad para esta reunión.")
     return "\n\n".join(partes)
+
+
+def esquema_estricto(nodo: Any) -> Any:
+    """Esquema JSON en modo estricto: additionalProperties false y todo campo obligatorio.
+
+    Lo exigen Groq y Gemini para garantizar que la respuesta sigue el esquema.
+    """
+    if isinstance(nodo, list):
+        return [esquema_estricto(valor) for valor in nodo]
+    if not isinstance(nodo, dict):
+        return nodo
+    nodo = {clave: esquema_estricto(valor) for clave, valor in nodo.items() if clave != "title"}
+    if nodo.get("type") == "object" and "properties" in nodo:
+        nodo["additionalProperties"] = False
+        nodo["required"] = list(nodo["properties"])
+    return nodo

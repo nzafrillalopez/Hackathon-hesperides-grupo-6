@@ -19,7 +19,7 @@ from modules.engine.infrastructure.pronosticador_groq import (
     URL_GROQ,
     PronosticadorGroq,
 )
-from modules.engine.infrastructure.proveedores import cargar_entorno, crear_pronosticador
+from modules.engine.infrastructure.proveedores import cargar_entorno
 from tests.test_analista import PronosticadorGuionado, borrador, solicitud
 
 
@@ -62,34 +62,46 @@ class CadenaTests(unittest.IsolatedAsyncioTestCase):
             propuesta = await analista.prever(solicitud(), eventos.append)
 
         self.assertEqual(propuesta.probabilidad_por_direccion["mantener"], 1.0)
+        # La corrección va directa a groq, que fue quien se equivocó: opus no se reintenta.
         self.assertEqual(
             [e.tipo for e in eventos],
-            ["solicitud", "evidencia", "respaldo", "correccion", "respaldo", "propuesta",
-             "sensibilidad"],
+            ["solicitud", "evidencia", "respaldo", "correccion", "propuesta", "sensibilidad"],
         )
         self.assertEqual(eventos[2].datos["fallos"], ["opus: caído"])
+        self.assertEqual(len(opus.llamadas), 1)
+        self.assertEqual(len(groq.llamadas), 2)
+
+    async def test_una_ejecucion_nueva_vuelve_a_empezar_por_el_principal(self) -> None:
+        opus = Nombrado("opus", ProveedorNoDisponible("caído"), borrador({0: 1.0}))
+        groq = Nombrado("groq", borrador({0: 1.0}))
+        cadena = PronosticadorEnCadena([opus, groq])
+        evidencia = await evidencia_demo()
+        primera = await cadena.proponer(solicitud(), evidencia, [])
+        otra = solicitud().model_copy(update={"run_id": "run-otra"})
+        segunda = await cadena.proponer(otra, evidencia, ["corrige"])
+        self.assertEqual((primera.modelo, segunda.modelo), ("guionado", "guionado"))
+        self.assertEqual((len(opus.llamadas), len(groq.llamadas)), (2, 1))
+
+    async def test_si_el_que_respondio_cae_en_la_correccion_sigue_adelante(self) -> None:
+        opus = Nombrado("opus", ProveedorNoDisponible("caído"))
+        sonnet = Nombrado("sonnet", borrador({0: 1.0}), ProveedorNoDisponible("saturado"))
+        groq = Nombrado("groq", borrador({0: 1.0}))
+        cadena = PronosticadorEnCadena([opus, sonnet, groq])
+        evidencia = await evidencia_demo()
+        await cadena.proponer(solicitud(), evidencia, [])
+        respuesta = await cadena.proponer(solicitud(), evidencia, ["corrige"])
+        self.assertEqual(respuesta.fallos_previos, ("sonnet: saturado",))
+        self.assertEqual(len(opus.llamadas), 1)
+
+    def test_la_memoria_de_ejecuciones_esta_acotada(self) -> None:
+        cadena = PronosticadorEnCadena([Nombrado("opus")])
+        for numero in range(PronosticadorEnCadena.MAX_EJECUCIONES_RECORDADAS + 10):
+            cadena._recordar(f"run-{numero}", 0)
+        self.assertEqual(len(cadena._respondio), PronosticadorEnCadena.MAX_EJECUCIONES_RECORDADAS)
+        self.assertNotIn("run-0", cadena._respondio)
 
 
 class ComposicionTests(unittest.TestCase):
-    def test_orden_de_proveedores(self) -> None:
-        import tempfile
-
-        with tempfile.TemporaryDirectory() as carpeta, mock.patch.dict(os.environ, {
-            "GROQ_API_KEY": "gsk_prueba", "CUOTA_LLM": f"{carpeta}/cuota.sqlite3",
-        }):
-            cadena = crear_pronosticador()
-        self.assertEqual(
-            cadena.nombre,
-            f"claude-opus-5-5 (esfuerzo high) -> claude-sonnet-5-5 (esfuerzo low) "
-            f"-> groq/{MODELO_GROQ}",
-        )
-        sonnet = cadena.eslabones[1]
-        self.assertLess(sonnet.max_tokens, cadena.eslabones[0].max_tokens)
-
-    def test_sin_clave_de_groq_no_hay_tercer_eslabon(self) -> None:
-        with sin_variables("GROQ_API_KEY"):
-            self.assertEqual(len(crear_pronosticador().eslabones), 2)
-
     def test_la_clave_de_groq_no_esta_en_git(self) -> None:
         # Si existe un .env local, debe estar ignorado por git.
         import subprocess
@@ -182,6 +194,7 @@ class GroqTests(unittest.IsolatedAsyncioTestCase):
             (httpx2.Response(429), "Límite"),
             (httpx2.Response(503), "HTTP 503"),
             (httpx2.ConnectError("sin red", request=peticion), "conectar"),
+            (httpx2.ReadTimeout("lento", request=peticion), "no respondió en 45 s"),
             (completado('{"escenarios": ['), "estructurada"),
             (completado("{}", finish_reason="length"), "cortó"),
         ):

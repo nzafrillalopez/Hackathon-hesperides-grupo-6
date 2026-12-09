@@ -78,13 +78,19 @@ class PronosticadorEnCadena:
     """Prueba los proveedores en orden y pasa al siguiente solo si el actual no está disponible.
 
     Una propuesta que incumple las reglas no provoca un cambio de proveedor: de eso se
-    encarga el intento de corrección del analista con el mismo modelo.
+    encarga el intento de corrección del analista, que empieza por el proveedor que
+    respondió en esa misma ejecución. Así corrige el modelo que se equivocó y no se repite
+    la espera de los que ya fallaron.
     """
+
+    MAX_EJECUCIONES_RECORDADAS = 256
 
     def __init__(self, eslabones: Sequence[Pronosticador]) -> None:
         if not eslabones:
             raise ValueError("La cadena necesita al menos un proveedor.")
         self.eslabones = list(eslabones)
+        # run_id -> posición del último proveedor que respondió en esa ejecución.
+        self._respondio: dict[str, int] = {}
 
     @property
     def nombre(self) -> str:
@@ -96,15 +102,24 @@ class PronosticadorEnCadena:
         evidencia: ResultadoEvidencia,
         correcciones: Sequence[str],
     ) -> RespuestaModelo:
+        inicio = self._respondio.get(solicitud.run_id, 0) if correcciones else 0
         fallos: list[str] = []
-        for eslabon in self.eslabones:
+        for posicion in range(inicio, len(self.eslabones)):
+            eslabon = self.eslabones[posicion]
             try:
                 respuesta = await eslabon.proponer(solicitud, evidencia, correcciones)
             except ProveedorNoDisponible as error:
                 fallos.append(f"{_nombre(eslabon)}: {error}")
                 continue
+            self._recordar(solicitud.run_id, posicion)
             return replace(respuesta, fallos_previos=(*respuesta.fallos_previos, *fallos))
         raise ProveedorNoDisponible("Ningún proveedor respondió. " + " | ".join(fallos))
+
+    def _recordar(self, run_id: str, posicion: int) -> None:
+        self._respondio.pop(run_id, None)
+        self._respondio[run_id] = posicion
+        while len(self._respondio) > self.MAX_EJECUCIONES_RECORDADAS:
+            self._respondio.pop(next(iter(self._respondio)))
 
     async def cerrar(self) -> None:
         for eslabon in self.eslabones:
