@@ -1,3 +1,5 @@
+import { simularCartera } from './simulacion.mjs';
+
 const $ = id => document.getElementById(id);
 const fmt = (value, options) => new Intl.NumberFormat('es-AR', options).format(value);
 const pct = value => fmt(value, {style: 'percent', maximumFractionDigits: 1});
@@ -9,6 +11,8 @@ const verdict = {aprobado: 'Aprobado', con_observaciones: 'Con observaciones', r
 const form = $('live-form');
 let currentRun;
 let reports;
+let baseSimulacion;
+const simulacion = $('simulacion');
 let liveEnabled = false;
 let activeStage = -1;
 
@@ -84,6 +88,7 @@ function reset() {
   $('metrics').hidden = true;
   $('context').hidden = true;
   $('market-panel').hidden = true;
+  $('medicion').hidden = true;
   activeStage = -1;
   updatePipeline();
 }
@@ -94,7 +99,7 @@ const stageByEvent = {
   dictamen: 'resultado', resultado: 'resultado',
 };
 
-function updatePipeline(event) {
+function updatePipeline(event, reutilizada = false) {
   const steps = [...$('pipeline').children];
   if (stageByEvent[event]) activeStage = steps.findIndex(step => step.dataset.stage === stageByEvent[event]);
   if (event === 'error' && activeStage < 0) activeStage = 0;
@@ -103,7 +108,8 @@ function updatePipeline(event) {
     const finished = index < activeStage || (current && event === 'resultado');
     const state = finished ? 'completo' : current ? (event === 'error' ? 'error' : 'activo') : 'pendiente';
     step.dataset.state = state;
-    step.lastElementChild.textContent = {
+    const previo = reutilizada && ['analista', 'auditor'].includes(step.dataset.stage);
+    step.lastElementChild.textContent = previo ? 'Reutilizado' : {
       completo: 'Completado', activo: 'En curso', error: 'Interrumpido', pendiente: 'Pendiente',
     }[state];
     if (state === 'activo') step.setAttribute('aria-current', 'step');
@@ -225,10 +231,16 @@ function renderResult(result, request, evidence, marketWarnings) {
     scenario.sensibilidad ? money(scenario.sensibilidad.impacto_monetario, currency) : '—',
   ]);
   $('impact').replaceChildren(table(['Escenario', 'Probabilidad', 'Δ valor', 'Impacto'], rows));
+  baseSimulacion = {cartera: request.cartera, escenarios: proposal.escenarios};
+  $('copy-scenarios').disabled = false;
+  if (!simulacion.elements.escenarios.value.trim()) copiarEscenarios();
   $('rationale').textContent = proposal.razonamiento;
   renderEvidence(evidence, proposal.referencias);
   renderMarket(evidence.filter(record => record.tipo === 'mercado'), request, marketWarnings, proposal.referencias);
   renderAudit(result.estado, result.dictamen);
+  if (result.run_id_auditado) {
+    $('audit').append(element('p', `Dictamen reutilizado de ${result.run_id_auditado}. Solo se recalculó la cartera.`, 'sub'));
+  }
 }
 
 const traceLabels = {
@@ -307,7 +319,7 @@ form.addEventListener('submit', async event => {
     const options = {signal: controller.signal};
     if (live) {
       options.method = 'POST';
-      options.headers = {'Content-Type': 'application/json', Authorization: `Bearer ${fields.get('token')}`};
+      options.headers = {'Content-Type': 'application/json', Authorization: `Bearer ${fields.get('token')}`, 'Idempotency-Key': crypto.randomUUID()};
       options.body = JSON.stringify({
         fecha_reunion: fields.get('fecha_reunion'), as_of: fields.get('as_of'), modo: fields.get('modo'),
         cartera: {valor_mercado: Number(fields.get('valor')), duracion_modificada: Number(fields.get('duracion'))},
@@ -333,11 +345,15 @@ form.addEventListener('submit', async event => {
           renderMarket(evidence.filter(record => record.tipo === 'mercado'), request, marketWarnings);
         }
         if (payload.tipo === 'dictamen') renderAudit(payload.datos.estado, payload.datos);
-        if (payload.tipo === 'error') throw new Error(payload.datos.mensaje);
+        if (payload.tipo === 'error') {
+          renderMedicion(payload.datos.medicion);
+          throw new Error(payload.datos.mensaje);
+        }
       }
       if (name === 'final') {
         renderResult(payload, request, evidence, marketWarnings);
-        updatePipeline('resultado');
+        renderMedicion(payload.medicion);
+        updatePipeline('resultado', Boolean(payload.run_id_auditado));
         finished = true;
       }
     });
@@ -351,6 +367,61 @@ form.addEventListener('submit', async event => {
     updateMode();
   }
 });
+
+function copiarEscenarios() {
+  const {cartera, escenarios} = baseSimulacion;
+  simulacion.elements.valor.value = cartera.valor_mercado;
+  simulacion.elements.duracion.value = cartera.duracion_modificada;
+  simulacion.elements.escenarios.value = escenarios.map(
+    fila => `${fila.cambio_pb}: ${Number((100 * fila.probabilidad).toFixed(10))}`,
+  ).join('\n');
+  mostrarSimulacion();
+}
+
+function mostrarSimulacion() {
+  const estado = $('simulacion-estado');
+  const target = $('simulacion-tabla');
+  target.replaceChildren();
+  try {
+    const valores = simulacion.elements;
+    const {escenarios, esperado} = simularCartera(valores.valor.valueAsNumber, valores.duracion.valueAsNumber, valores.escenarios.value);
+    estado.textContent = `Impacto esperado simulado ${money(esperado, 'USD')}`;
+    estado.classList.remove('negative');
+    target.append(table(['Choque', 'Probabilidad supuesta', 'Variación', 'Impacto simulado'], escenarios.map(
+      fila => [`${signed(fila.cambio)} pb`, pct(fila.probabilidad / 100), pct(fila.variacion), money(fila.impacto, 'USD')],
+    )));
+  } catch (error) {
+    estado.textContent = error.message;
+    estado.classList.add('negative');
+  }
+}
+
+simulacion.addEventListener('submit', event => {
+  event.preventDefault();
+  mostrarSimulacion();
+});
+$('copy-scenarios').addEventListener('click', copiarEscenarios);
+
+function renderMedicion(datos) {
+  if (!datos) return;
+  const coste = datos.coste_estimado_usd;
+  const target = $('medicion');
+  target.hidden = false;
+  target.replaceChildren(element('h3', 'Consumo del motor'), table(['Medición', 'Valor'], [
+    ['Llamadas del analista', datos.llamadas_analista],
+    ['Llamadas del auditor', datos.llamadas_auditor],
+    ['Reintentos del modelo', datos.reintentos],
+    ['Tokens de entrada registrados', datos.tokens_entrada],
+    ['Tokens de salida registrados', datos.tokens_salida],
+    ['Llamadas sin datos de tokens', datos.llamadas_sin_tokens],
+    ['Tiempo de modelos', `${decimal(datos.duracion_modelos_ms)} ms`],
+    ['Tiempo total', `${decimal(datos.duracion_total_ms)} ms`],
+    ['Lecturas de evidencia reutilizadas', datos.evidencia_reutilizada],
+    ['Coste estimado', coste == null ? 'Sin estimación' : fmt(coste, {
+      style: 'currency', currency: 'USD', maximumFractionDigits: 6, minimumFractionDigits: 2,
+    })],
+  ]));
+}
 
 function renderEvaluation() {
   const {antes, despues} = reports;

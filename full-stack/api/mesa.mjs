@@ -61,8 +61,8 @@ function backendUrl() {
   const value = process.env.MESA_BACKEND_URL;
   if (!value) return null;
   const url = new URL(value);
-  if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
-    throw new Error('MESA_BACKEND_URL debe ser un origen HTTPS.');
+  if (url.protocol !== 'https:' || url.username || url.password || !/^\/(?:[A-Za-z0-9_-]+\/)*$/.test(url.pathname) || url.search || url.hash) {
+    throw new Error('MESA_BACKEND_URL debe ser una URL base HTTPS.');
   }
   return url;
 }
@@ -80,6 +80,8 @@ async function relay(request, route) {
     const authorization = request.headers.get('authorization');
     if (!authorization) return error(401, 'Token de demo incorrecto o ausente.');
     headers.authorization = authorization;
+    const idempotency = request.headers.get('idempotency-key');
+    if (idempotency) headers['idempotency-key'] = idempotency;
     headers['content-type'] = 'application/json';
     const declared = Number(request.headers.get('content-length'));
     if (declared > limits) return error(413, 'Solicitud demasiado grande.');
@@ -101,7 +103,7 @@ async function relay(request, route) {
     body = Buffer.concat(chunks);
   }
 
-  const response = await fetch(new URL(`/api/${route}`, backend), {
+  const response = await fetch(new URL(`api/${route}`, backend), {
     method: request.method, headers, body, redirect: 'error', signal: request.signal,
   });
   return new Response(response.body, {status: response.status, headers: {

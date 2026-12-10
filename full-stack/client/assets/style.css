@@ -122,3 +122,8 @@ summary { cursor:pointer; }
   .toolbar { align-items:start; }
   .fields { grid-template-columns:1fr; }
 }
+
+.simulacion { border-top:1px solid var(--line); margin-top:.85rem; padding-top:.55rem; }
+.simulacion textarea { display:block; margin-top:.3rem; padding:.5rem; width:100%; resize:vertical; color:inherit; background:var(--paper); border:1px solid var(--line-strong); border-radius:5px; font:inherit; }
+.simulacion button { margin-right:.35rem; }
+#medicion { overflow-x:auto; }

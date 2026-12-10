@@ -63,6 +63,20 @@
             <h2 id="impact-heading">Sensibilidad de cartera</h2>
             <p class="sub">Estimación por duración modificada con un shock paralelo de rendimientos.</p>
             <div id="impact" class="table-wrap"></div>
+            <form id="simulacion" class="simulacion">
+              <h3>Simulación de escenarios alternativos</h3>
+              <p class="sub">Los cambios se calculan en este navegador y no afectan la previsión ni las probabilidades de Polymarket.</p>
+              <div class="fields">
+                <label>Valor simulado (USD)<input name="valor" type="number" min="0" step="any" value="10000000" required></label>
+                <label>Duración simulada<input name="duracion" type="number" step="any" value="6.5" required></label>
+              </div>
+              <label>Choque en pb y probabilidad en %<textarea name="escenarios" rows="4" aria-describedby="formato-escenarios" required></textarea></label>
+              <p class="sub" id="formato-escenarios">Usa una línea por escenario. Por ejemplo, −25: 40 se escribe como <code>-25: 40</code>.</p>
+              <button type="button" id="copy-scenarios" disabled>Copiar previsión</button>
+              <button type="submit">Recalcular</button>
+              <p id="simulacion-estado" role="status"></p>
+              <div id="simulacion-tabla" class="table-wrap"></div>
+            </form>
           </section>
         </div>
         <aside class="side-col">
@@ -76,6 +90,7 @@
               <li data-stage="resultado"><strong>Resultado</strong><small>Pendiente</small></li>
             </ol>
             <h3>Dictamen</h3><div id="audit"><p class="sub">Pendiente de dictamen.</p></div>
+            <div id="medicion" hidden></div>
             <h3 id="trace-title">Traza archivada</h3><ol id="trace" class="trace"></ol>
           </section>
         </aside>

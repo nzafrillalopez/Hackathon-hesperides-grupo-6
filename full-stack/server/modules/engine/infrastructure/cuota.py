@@ -25,6 +25,7 @@ from ..application.analista import (
     RespuestaModelo,
 )
 from ..domain.prevision import SolicitudPrevision
+from ..domain.uso_modelo import medir_llamada
 
 HORA = 3600
 DIA = 24 * HORA
@@ -117,11 +118,11 @@ class PronosticadorLimitado:
         correcciones: Sequence[str],
     ) -> RespuestaModelo:
         self.cuota.reservar(self.clave or self.nombre)
-        return await self.interno.proponer(solicitud, evidencia, correcciones)
+        return await medir_llamada(self.nombre, lambda: self.interno.proponer(solicitud, evidencia, correcciones))
 
     async def generar(self, sistema: str, texto: str, formato: type[M]) -> Generacion[M]:
         self.cuota.reservar(self.clave or self.nombre)
-        return await self.interno.generar(sistema, texto, formato)
+        return await medir_llamada(self.nombre, lambda: self.interno.generar(sistema, texto, formato))
 
     async def cerrar(self) -> None:
         cerrar = getattr(self.interno, "cerrar", None)

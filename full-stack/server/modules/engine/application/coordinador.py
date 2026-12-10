@@ -95,6 +95,7 @@ class Coordinador:
             "cifras_verificadas": sum(v.estado == "verificada" for v in dictamen.verificaciones),
             "cifras_citadas": len(dictamen.verificaciones),
             "modelo_revision": dictamen.modelo_revision,
+            "llamadas_modelo": [llamada.model_dump(mode="json") for llamada in dictamen.llamadas_modelo],
             "auditor_ms": dictamen.duracion_ms,
             "protocolo_ms": (
                 round(ida_vuelta - dictamen.duracion_ms, 1)

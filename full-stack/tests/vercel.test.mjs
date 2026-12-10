@@ -33,22 +33,23 @@ test('la previsión se cierra sin origen configurado', async t => {
 
 test('reenvía solo al backend HTTPS y conserva el stream', async t => {
   const previous = process.env.MESA_BACKEND_URL;
-  process.env.MESA_BACKEND_URL = 'https://api.example';
+  process.env.MESA_BACKEND_URL = 'https://api.example/fase2/';
   t.after(() => {
     if (previous === undefined) delete process.env.MESA_BACKEND_URL;
     else process.env.MESA_BACKEND_URL = previous;
   });
 
   const upstream = t.mock.method(globalThis, 'fetch', async (url, options) => {
-    assert.equal(url.href, 'https://api.example/api/previsiones');
+    assert.equal(url.href, 'https://api.example/fase2/api/previsiones');
     assert.equal(options.headers.authorization, 'Bearer token-ficticio');
+    assert.equal(options.headers['idempotency-key'], 'identificador-de-prueba');
     assert.equal(options.redirect, 'error');
     assert.deepEqual(JSON.parse(options.body.toString()), {modo: 'hibrido'});
     return new Response('event: final\ndata: {}\n\n', {headers: {'Content-Type': 'text/event-stream'}});
   });
 
   assert.equal((await call('/api/previsiones', {method: 'POST'})).status, 401);
-  const headers = {Authorization: 'Bearer token-ficticio'};
+  const headers = {Authorization: 'Bearer token-ficticio', 'Idempotency-Key': 'identificador-de-prueba'};
   assert.equal((await call('/api/previsiones', {method: 'POST', headers, body: 'x'.repeat(4097)})).status, 413);
   const result = await call('/api/previsiones', {method: 'POST', headers, body: '{"modo":"hibrido"}'});
   assert.equal(result.headers.get('content-type'), 'text/event-stream');
