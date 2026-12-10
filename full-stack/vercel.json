@@ -1,0 +1,26 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": null,
+  "outputDirectory": "client",
+  "fluid": true,
+  "functions": {
+    "api/mesa.mjs": {
+      "maxDuration": 210,
+      "includeFiles": "{server/modules/*/infrastructure/data,evals/resultados}/*.json"
+    }
+  },
+  "rewrites": [
+    {"source": "/api/archivo", "destination": "/api/mesa?recurso=archivo"},
+    {"source": "/api/evaluacion", "destination": "/api/mesa?recurso=evaluacion"},
+    {"source": "/api/health", "destination": "/api/mesa?recurso=health"},
+    {"source": "/api/previsiones", "destination": "/api/mesa?recurso=previsiones"}
+  ],
+  "headers": [
+    {"source": "/(.*)", "headers": [
+      {"key": "Content-Security-Policy", "value": "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"},
+      {"key": "X-Content-Type-Options", "value": "nosniff"},
+      {"key": "Referrer-Policy", "value": "no-referrer"}
+    ]}
+  ]
+}

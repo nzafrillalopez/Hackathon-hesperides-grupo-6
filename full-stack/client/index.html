@@ -8,44 +8,92 @@
   <script type="module" src="/assets/app.js"></script>
 </head>
 <body>
-  <header><div class="shell mast"><a href="/" class="brand"><span aria-hidden="true">▥</span> Mesa de Tipos</a><span class="school">Universidad de las Hespérides · Equipo 6</span></div></header>
+  <header>
+    <div class="shell mast">
+      <a href="/" class="brand">Mesa de Tipos</a>
+      <span class="school">Universidad de las Hespérides · Equipo 6</span>
+      <button type="button" id="theme-toggle" class="theme-toggle" aria-pressed="false">Modo oscuro</button>
+    </div>
+  </header>
   <main class="shell">
-    <div class="hero"><div><p class="eyebrow">RESERVA FEDERAL · FOMC</p><h1>Decisión de tipos</h1><p>Previsión de política monetaria y sensibilidad de cartera.</p></div></div>
-    <nav aria-label="Secciones"><button id="forecast-tab" aria-pressed="true">Previsión</button><button id="eval-tab" aria-pressed="false">Evaluación histórica</button></nav>
-    <section id="forecast">
+    <div class="hero">
+      <p class="eyebrow">Reserva Federal · FOMC</p>
+      <h1>Decisión de tipos</h1>
+      <p>Previsión de política monetaria y sensibilidad de cartera.</p>
+    </div>
+    <nav aria-label="Secciones">
+      <button id="forecast-tab" aria-pressed="true" aria-controls="forecast">Previsión</button>
+      <button id="eval-tab" aria-pressed="false" aria-controls="evaluation">Evaluación histórica</button>
+    </nav>
+    <section id="forecast" aria-label="Previsión y auditoría">
       <div class="toolbar card">
         <div><label for="mode">Modo de ejecución</label><select id="mode"><option value="archivo">Reproducción archivada</option><option value="vivo">Ejecución en vivo</option></select></div>
-        <p id="mode-note">Caso guardado del 9 dic 2026. Se reproducen eventos registrados.</p>
+        <p id="mode-note">Caso archivado del 9 de diciembre de 2026.</p>
         <button id="start" class="primary" type="submit" form="live-form">Reproducir caso</button>
         <button id="stop" type="button" hidden>Detener</button>
       </div>
       <form id="live-form" class="card fields" hidden>
         <label>Reunión<input name="fecha_reunion" type="date" value="2026-12-09" required disabled></label>
         <label>Corte ISO 8601 con zona<input name="as_of" value="2026-12-08T19:00:00+01:00" required disabled></label>
-        <label>Valor cartera (USD)<input name="valor" type="number" min="0" step="any" value="10000000" required disabled></label>
+        <label>Valor de cartera (USD)<input name="valor" type="number" min="0" step="any" value="10000000" required disabled></label>
         <label>Duración modificada<input name="duracion" type="number" step="any" value="6.5" required disabled></label>
-        <label>Evidencia MCP<select name="modo" disabled><option value="local">Copia local · 9 dic 2026</option><option value="hibrido">Híbrida · fuentes oficiales</option></select></label>
+        <label>Evidencia MCP<select name="modo" disabled><option value="local">Copia local · 9 dic 2026</option><option value="hibrido" selected>Híbrida · fuentes oficiales y mercado</option></select></label>
         <label>Token de demo<input name="token" type="password" autocomplete="off" required disabled></label>
       </form>
-      <p id="status" role="status" class="status">Selecciona un modo para comenzar.</p>
-      <p id="context" class="context" hidden></p>
-      <div class="metrics" id="metrics" hidden></div>
+      <div class="run-status"><p id="status" role="status" class="status">Selecciona un modo para comenzar.</p><p id="context" class="context" hidden></p></div>
       <div class="layout">
         <div class="main-col">
-          <section class="card"><h2>Distribución de probabilidades</h2><p class="sub">Cambio del tipo de referencia en puntos básicos</p><div id="distribution" class="distribution"><p>Disponible al terminar la ejecución.</p></div></section>
-          <section class="card" id="market-panel" hidden><h2>Expectativa de mercado · Polymarket</h2><p class="sub">Probabilidades implícitas al corte, como referencia independiente de la previsión del analista.</p><div id="market" class="table-wrap"></div></section>
-          <section class="card"><h2>Impacto en cartera</h2><p class="sub">Aproximación por duración modificada con un shock paralelo igual al escenario de tipos.</p><div id="impact" class="table-wrap"></div><p id="rationale"></p></section>
-          <section class="card"><h2>Evidencia oficial</h2><div id="sources"><p>Disponible al recibir la evidencia.</p></div></section>
+          <section class="card" aria-labelledby="forecast-heading">
+            <h2 id="forecast-heading">Previsión de política monetaria</h2>
+            <div class="metrics" id="metrics" hidden></div>
+            <h3>Distribución por cambio del tipo de referencia</h3>
+            <div id="distribution" class="distribution"><p class="sub">Disponible al terminar la ejecución.</p></div>
+            <p id="rationale" class="rationale"></p>
+          </section>
+          <section class="card" aria-labelledby="evidence-heading">
+            <h2 id="evidence-heading">Evidencia macroeconómica y de mercado</h2>
+            <h3>Fuentes oficiales</h3>
+            <div id="sources"><p class="sub">Disponible al recibir la evidencia.</p></div>
+            <div id="market-panel" hidden>
+              <h3>Expectativas de Polymarket</h3>
+              <div id="market" class="table-wrap"></div>
+            </div>
+          </section>
+          <section class="card" aria-labelledby="impact-heading">
+            <h2 id="impact-heading">Sensibilidad de cartera</h2>
+            <p class="sub">Estimación por duración modificada con un shock paralelo de rendimientos.</p>
+            <div id="impact" class="table-wrap"></div>
+          </section>
         </div>
         <aside class="side-col">
-          <section class="card"><h2>Dictamen del auditor</h2><div id="audit"><p>Pendiente de dictamen.</p></div></section>
-          <section class="card"><h2 id="trace-title">Traza archivada</h2><ol id="trace" class="trace"></ol></section>
+          <section class="card" aria-labelledby="audit-heading">
+            <h2 id="audit-heading">Auditoría A2A y trazabilidad</h2>
+            <ol id="pipeline" class="pipeline" aria-label="Flujo de agentes">
+              <li data-stage="solicitud"><strong>Solicitud</strong><small>Pendiente</small></li>
+              <li data-stage="evidencia"><strong>Evidencia MCP</strong><small>Pendiente</small></li>
+              <li data-stage="analista"><strong>Analista y cartera</strong><small>Pendiente</small></li>
+              <li data-stage="auditor"><strong>Auditor A2A</strong><small>Pendiente</small></li>
+              <li data-stage="resultado"><strong>Resultado</strong><small>Pendiente</small></li>
+            </ol>
+            <h3>Dictamen</h3><div id="audit"><p class="sub">Pendiente de dictamen.</p></div>
+            <h3 id="trace-title">Traza archivada</h3><ol id="trace" class="trace"></ol>
+          </section>
         </aside>
       </div>
     </section>
-    <section id="evaluation" hidden>
-      <div class="card"><h2>Calidad del pronóstico</h2><p id="eval-context"></p><div class="table-wrap" id="eval-summary"></div><p class="sub">Brier multiclase y error absoluto del cambio esperado · menor es mejor. Persistencia siempre predice mantener. Inercia toma como referencia el movimiento anterior.</p></div>
-      <div class="card"><h2>Resultados por reunión</h2><label for="version">Versión del analista</label><select id="version"><option value="despues">Después de las mejoras</option><option value="antes">Antes de las mejoras</option></select><div class="table-wrap" id="eval-meetings"></div></div>
+    <section id="evaluation" aria-label="Evaluación histórica" hidden>
+      <div class="card">
+        <h2>Evaluación histórica y comparación de versiones</h2><p id="eval-context" class="sub"></p>
+        <div id="eval-charts" class="eval-charts"></div>
+        <div class="table-wrap" id="eval-summary"></div>
+        <p class="sub">El Brier multiclase mide el error de toda la distribución. Un valor menor es mejor. Persistencia pronostica mantener. Inercia toma como referencia el movimiento anterior.</p>
+      </div>
+      <div class="card">
+        <h3>Resultados por reunión</h3>
+        <label for="version">Versión del analista</label>
+        <select id="version"><option value="despues">Después de las mejoras</option><option value="antes">Antes de las mejoras</option></select>
+        <div class="table-wrap" id="eval-meetings"></div>
+      </div>
     </section>
   </main>
 </body>

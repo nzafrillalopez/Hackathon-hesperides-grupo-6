@@ -104,13 +104,14 @@ async def ejecutar_live(solicitud, emitir, url_auditor):
                 if evento.tipo == "evidencia":
                     evento = evento.model_copy(update={"datos": {
                         **evento.datos, "registros": mcp.registros,
+                        "avisos_mercado": [
+                            aviso for aviso in evento.datos.get("avisos", [])
+                            if aviso.startswith("Polymarket: ")
+                        ],
                     }})
                 await emitir(evento)
 
-            analista = Analista(
-                mcp, proveedor, calibrador=crear_calibrador(),
-                mercado=mcp if solicitud.modo == "hibrido" else None,
-            )
+            analista = Analista(mcp, proveedor, calibrador=crear_calibrador())
             return await Coordinador(analista, auditor).ejecutar(solicitud, emitir_con_evidencia)
     finally:
         await proveedor.cerrar()

@@ -1,13 +1,16 @@
 import json
+from dataclasses import replace
+from datetime import timedelta
 from unittest.mock import patch
 
 import httpx
+import pytest
 from starlette.testclient import TestClient
 
 from apps import api
 from apps.data_mcp import crear_servidor
 from modules.data_plane.application.obtener_evidencia import filtrar_evidencia
-from modules.data_plane.domain.mercado import ResultadoMercado
+from modules.data_plane.domain.evidencia import DatoMercado, ResultadoEvidencia
 from modules.engine.application.analista import ProveedorNoDisponible
 from modules.engine.application.auditor import Auditor
 from modules.engine.infrastructure import herramientas_mcp
@@ -110,29 +113,38 @@ def test_error_sse_oculta_detalles_privados_y_libera_cupo():
             assert not any(nombre == "final" for nombre, _ in eventos)
 
 
-def test_hibrido_publica_mercado_por_sse_y_conserva_dictamen():
+@pytest.mark.parametrize("mercado_disponible", [True, False])
+def test_hibrido_reenvia_evidencia_y_degrada_si_falta_mercado(mercado_disponible):
     class Modelo(PronosticadorGuionado):
         async def cerrar(self):
             pass
 
-    modelo = Modelo(borrador({0: 0.6, -25: 0.4}))
+    cita = {
+        "source_id": "polymarket-demo-no-change", "indicador": "Probabilidad de mantener",
+        "periodo": PETICION["fecha_reunion"], "unidad": "%", "valor": 60.0,
+        "base_comparacion": "probabilidad_implicita", "desestacionalizado": False,
+    }
+    escenarios = {0: .6, -25: .4}
+    propuesta = (
+        borrador(escenarios, referencias=[cita["source_id"]], cifras=[cita])
+        if mercado_disponible else borrador(escenarios)
+    )
+    modelo = Modelo(propuesta)
+    aviso = ("Polymarket: lectura histórica." if mercado_disponible
+             else "Polymarket: fuente no disponible.")
 
     class Mercado:
         def consultar(self, corte):
             assert corte.as_of.isoformat() == PETICION["as_of"]
-            return ResultadoMercado(
-                fecha_reunion=corte.fecha_reunion, as_of=corte.as_of, estado="disponible",
-                probabilidad_por_direccion={"bajada": .3, "mantener": .6, "subida": .1},
-                expectativa={
-                    "source_id": "polymarket-demo", "url": "https://polymarket.com/event/demo",
-                    "fecha_reunion": corte.fecha_reunion,
-                    "escenarios": [
-                        {"contrato": direccion, "direccion": direccion, "precio": prob,
-                         "probabilidad_implicita": prob, "observado_en": corte.as_of}
-                        for direccion, prob in (("bajada", .3), ("mantener", .6), ("subida", .1))
-                    ],
-                },
+            if not mercado_disponible:
+                return ResultadoEvidencia("Fed", corte.fecha_reunion, corte.as_of, [], [aviso])
+            dato = DatoMercado(
+                **cita, fecha_publicacion=corte.as_of - timedelta(seconds=1),
+                url="https://polymarket.com/event/demo", localizador="Contrato «No change»",
             )
+            futuro = replace(dato, source_id="polymarket-futuro",
+                             fecha_publicacion=corte.as_of + timedelta(seconds=1))
+            return ResultadoEvidencia("Fed", corte.fecha_reunion, corte.as_of, [dato, futuro], [aviso])
 
     async def ejecutar(peticion, emitir, url):
         async with HerramientasMCP() as mcp:
@@ -152,11 +164,22 @@ def test_hibrido_publica_mercado_por_sse_y_conserva_dictamen():
     ):
         eventos = leer_sse(cliente.post("/api/previsiones", headers=HEADERS, json={**PETICION, "modo": "hibrido"}))
 
-    mercado = next(datos["datos"] for nombre, datos in eventos if nombre == "traza" and datos["tipo"] == "mercado")
-    assert mercado["probabilidad_por_direccion"]["mantener"] == .6
-    assert mercado["expectativa"]["source_id"] == "polymarket-demo"
-    assert eventos[-1][1]["estado"] == "aprobado"
-    assert "polymarket-demo" not in eventos[-1][1]["propuesta"]["referencias"]
+    evidencia = next(datos["datos"] for nombre, datos in eventos
+                     if nombre == "traza" and datos["tipo"] == "evidencia")
+    mercados = [registro for registro in evidencia["registros"] if registro["tipo"] == "mercado"]
+    assert evidencia["avisos_mercado"] == [aviso]
+    assert "mercado" not in [datos["tipo"] for nombre, datos in eventos if nombre == "traza"]
+    resultado = eventos[-1][1]
+    assert resultado["estado"] == "aprobado"
+    assert resultado["dictamen"]["verificaciones"][0]["estado"] == "verificada"
+    if mercado_disponible:
+        assert [registro["source_id"] for registro in mercados] == [cita["source_id"]]
+        assert mercados[0]["valor"] == 60
+        assert mercados[0]["localizador"] == "Contrato «No change»"
+        assert resultado["propuesta"]["referencias"] == [cita["source_id"]]
+    else:
+        assert not mercados
+        assert resultado["propuesta"]["impacto_esperado"]["impacto_monetario"] == 65000
 
 
 def test_directo_entrega_eventos_antes_del_final_y_cancela_al_desconectar():

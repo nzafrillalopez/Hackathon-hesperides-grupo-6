@@ -1,4 +1,4 @@
-# Equipo 6 · Predicción de tipos
+# Mesa de Tipos · Universidad de las Hespérides · Equipo 6
 
 Ayuda a un gestor de tesorería o renta fija a evaluar un escenario de tipos antes de una
 reunión de banco central (la demo empieza con la Fed). El sistema:
@@ -282,9 +282,10 @@ Abre http://127.0.0.1:8000. La reproducción y la evaluación usan archivos del 
 funcionan sin claves. Para ejecutar en vivo, define `WEB_LIVE_TOKEN` y al menos una clave de
 modelo en `server/.env`, levanta `python -m apps.auditor --puerto 8001` en otra terminal e
 introduce el token de demo en la interfaz. El modo de evidencia **local** usa la copia del
-9 de diciembre de 2026. **Híbrida** consulta fuentes oficiales externas y muestra la expectativa
-de Polymarket al corte como referencia independiente. La previsión y el dictamen siguen usando
-la evidencia oficial. La reproducción archivada conserva los datos del caso guardado.
+9 de diciembre de 2026. **Híbrida** consulta fuentes oficiales externas e incorpora las
+probabilidades de Polymarket disponibles al corte. La web presenta estos registros en el evento
+`evidencia` de SSE y distingue las cifras que cita la propuesta. El auditor contrasta las cifras
+citadas en el mismo corte. La reproducción archivada conserva los datos del caso guardado.
 
 Con Docker Compose, copia `server/.env.example` a `server/.env` si falta y ejecuta
 `docker compose up --build` desde `full-stack`. Compose mantiene A2A en la red privada y
@@ -297,6 +298,60 @@ Inyecta las claves y el token desde el entorno del despliegue.
 - `POST /api/previsiones` ejecuta el coordinador y entrega SSE. Requiere un token Bearer.
 - `GET /api/evaluacion` devuelve los informes anterior y posterior a las mejoras.
 - `GET /api/health` indica si la aplicación responde y si se configuró el modo en vivo.
+
+### Despliegue permanente
+
+En Vercel, importa el repositorio con **Root Directory** `full-stack` y Fluid Compute activado.
+La configuración versionada sirve `client/` y empaqueta únicamente los informes y el caso
+archivado necesarios para sus rutas de lectura. El archivo, su SSE y el dashboard funcionan
+sin un backend de previsión y sin variables privadas en Vercel.
+Genera primero un Preview desde `santiago/frontend-integracion`. La URL permanente se
+asigna en el proyecto de Vercel cuando el equipo aprueba la publicación.
+Mientras se habilita ese proyecto, la [demo pública provisional](https://clutter-unmanaged-grandkid.ngrok-free.dev/)
+sirve únicamente el archivo y la evaluación.
+
+Para habilitar el modo en vivo, despliega Docker Compose en una VM permanente. Configura
+`GEMINI_API_KEY` y `WEB_LIVE_TOKEN` únicamente en el entorno privado del servidor. Deja
+`GROQ_API_KEY` y `ANTHROPIC_API_KEY` vacías. Genera un token distinto al de la demo local.
+Compose mantiene el auditor en su red interna y comparte el volumen `cuota` entre los dos
+procesos. El volumen conserva tanto el presupuesto SQLite de Gemini como la caché de
+Polymarket que fija la evidencia por corte. Mantén una réplica web y conserva el volumen
+entre despliegues. Los límites `GEMINI_MAX_LLAMADAS_HORA` y `GEMINI_MAX_LLAMADAS_DIA`
+son globales para el analista y el auditor. Por defecto son 10 y 40 llamadas.
+
+Expón por HTTPS la API del puerto 8000 mediante un proxy en la VM. Por ejemplo, con
+Caddy y un dominio que apunte a esa VM:
+
+```caddyfile
+api.tu-dominio.example {
+    reverse_proxy 127.0.0.1:8000
+}
+```
+
+Define `MESA_BACKEND_URL=https://api.tu-dominio.example` en Vercel y vuelve a desplegar.
+La función reenvía el Bearer introducido por el usuario al backend HTTPS sin guardarlo.
+El backend valida el token y reserva cuota en el volumen antes de llamar a Gemini.
+Si Vercel no tiene configurado el origen o este no responde, la reproducción y el dashboard
+siguen disponibles. El auditor A2A permanece en la red interna de Compose.
+
+Para verificar la publicación, abre la URL Vercel desde otra red con la computadora de
+desarrollo apagada. Comprueba el archivo y los 15 casos históricos, el rechazo de un POST
+sin token y, si se habilitó el backend, una previsión híbrida autorizada hasta el dictamen.
+Vercel debe responder desde su dominio. El backend permanente debe operar desde la VM.
+
+Ejecuta `python -m pytest -q` desde `full-stack/server` y
+`node --test full-stack/tests/vercel.test.mjs` desde la raíz. Las pruebas cubren el envío
+de `DatoMercado` en `evidencia`, el descarte de observaciones posteriores al corte,
+la verificación A2A de una cita de mercado, la continuidad sin Polymarket y el archivo
+Vercel sin backend.
+
+En la validación real del caso del 9 de diciembre de 2026, Gemini propuso 15 % de mantener
+y 85 % de subir 25 pb. El impacto esperado fue −138.125 USD para la cartera de
+10 millones USD y duración modificada de 6,5. MCP entregó nueve registros, cinco de
+Polymarket. Las cotizaciones se observaron a las 17:59:13–14 UTC, antes del corte de
+las 18:00 UTC. A2A aprobó en una ronda y verificó tres de tres cifras. La disponibilidad
+de fuentes depende de sus API. Si Polymarket no responde y falta una captura elegible,
+la web informa la ausencia y el motor continúa cuando dispone de evidencia oficial.
 
 ## Pendiente
 

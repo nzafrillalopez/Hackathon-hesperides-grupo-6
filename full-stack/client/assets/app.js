@@ -10,6 +10,27 @@ const form = $('live-form');
 let currentRun;
 let reports;
 let liveEnabled = false;
+let activeStage = -1;
+
+const theme = $('theme-toggle');
+const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+
+function applyTheme(preference) {
+  document.documentElement.dataset.theme = preference;
+  theme.setAttribute('aria-pressed', preference === 'dark');
+}
+
+let savedTheme;
+try { savedTheme = localStorage.getItem('mesa-theme'); } catch { /* Almacenamiento opcional. */ }
+applyTheme(savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : (systemTheme.matches ? 'dark' : 'light'));
+theme.addEventListener('click', () => {
+  savedTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  applyTheme(savedTheme);
+  try { localStorage.setItem('mesa-theme', savedTheme); } catch { /* La elección sigue activa. */ }
+});
+systemTheme.addEventListener('change', event => {
+  if (!savedTheme) applyTheme(event.matches ? 'dark' : 'light');
+});
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -63,39 +84,72 @@ function reset() {
   $('metrics').hidden = true;
   $('context').hidden = true;
   $('market-panel').hidden = true;
+  activeStage = -1;
+  updatePipeline();
 }
 
-function renderMarket(data) {
+const stageByEvent = {
+  solicitud: 'evidencia', evidencia: 'analista', propuesta: 'analista', respaldo: 'analista',
+  correccion: 'analista', calibracion: 'analista', sensibilidad: 'auditor',
+  dictamen: 'resultado', resultado: 'resultado',
+};
+
+function updatePipeline(event) {
+  const steps = [...$('pipeline').children];
+  if (stageByEvent[event]) activeStage = steps.findIndex(step => step.dataset.stage === stageByEvent[event]);
+  if (event === 'error' && activeStage < 0) activeStage = 0;
+  steps.forEach((step, index) => {
+    const current = index === activeStage;
+    const finished = index < activeStage || (current && event === 'resultado');
+    const state = finished ? 'completo' : current ? (event === 'error' ? 'error' : 'activo') : 'pendiente';
+    step.dataset.state = state;
+    step.lastElementChild.textContent = {
+      completo: 'Completado', activo: 'En curso', error: 'Interrumpido', pendiente: 'Pendiente',
+    }[state];
+    if (state === 'activo') step.setAttribute('aria-current', 'step');
+    else step.removeAttribute('aria-current');
+  });
+}
+
+function renderMarket(records, request, warnings, references = []) {
+  if (request.modo !== 'hibrido' && !records.length) return;
   const target = $('market');
-  const expectation = data.expectativa;
   $('market-panel').hidden = false;
-  target.replaceChildren(element('p', `Corte ${data.as_of}`));
-  if (data.aviso) target.append(element('p', data.aviso, 'sub'));
-  if (!expectation) {
+  target.replaceChildren(element('p', `Corte ${request.as_of}`));
+  for (const warning of warnings) target.append(element('p', warning, 'sub'));
+  if (!records.length) {
     target.append(element('p', 'Sin cotizaciones elegibles para este corte.'));
     return;
   }
-  const source = element('a', 'Ver contrato en Polymarket');
-  try {
-    const url = new URL(expectation.url);
-    if (url.protocol === 'https:' && url.hostname === 'polymarket.com') {
+  for (const address of new Set(records.map(record => record.url))) {
+    try {
+      const url = new URL(address);
+      if (url.protocol !== 'https:' || url.hostname !== 'polymarket.com') continue;
+      const source = element('a', 'Ver mercado en Polymarket');
       source.href = url.href;
       source.target = '_blank';
       source.rel = 'noopener noreferrer';
+      const sourceLine = element('p');
+      sourceLine.append(source);
+      target.append(sourceLine);
+    } catch {
+      continue;
     }
-  } catch { /* El enlace es opcional. */ }
-  target.append(source);
-  if (data.estado === 'cache') target.append(element('p', 'Cotizaciones recuperadas de caché.', 'sub'));
-  target.append(table(['Dirección', 'Probabilidad implícita'], Object.entries(data.probabilidad_por_direccion)
-    .map(([key, probability]) => [direction[key], pct(probability)])));
-  target.append(table(['Contrato', 'Precio', 'Probabilidad implícita', 'Observado en UTC'], expectation.escenarios
-    .map(row => [row.contrato, decimal(row.precio), pct(row.probabilidad_implicita), row.observado_en])));
+  }
+  target.append(table(['Evidencia', 'Probabilidad implícita', 'Hora de observación', 'Fuente', 'Citada'], records.map(record => [
+    record.localizador || record.indicador,
+    `${fmt(record.valor, {maximumFractionDigits: 4})} %`,
+    record.fecha_publicacion,
+    record.source_id,
+    references.includes(record.source_id) ? 'Sí' : '—',
+  ])));
 }
 
 function renderEvidence(records, references) {
   const target = $('sources');
   target.replaceChildren();
-  for (const record of records) {
+  const official = records.filter(record => record.tipo !== 'mercado');
+  for (const record of official) {
     const item = element('article', undefined, 'source');
     const title = record.indicador ?? record.titulo ?? record.source_id;
     const link = element('a', title);
@@ -119,7 +173,7 @@ function renderEvidence(records, references) {
     }
     target.append(item);
   }
-  if (!records.length) target.append(element('p', 'Sin registros de evidencia disponibles.'));
+  if (!official.length) target.append(element('p', 'Sin registros de evidencia oficial disponibles.'));
 }
 
 function renderAudit(state, audit) {
@@ -142,18 +196,19 @@ function renderAudit(state, audit) {
   }
 }
 
-function renderResult(result, request, evidence) {
+function renderResult(result, request, evidence, marketWarnings) {
   const proposal = result.propuesta;
   const currency = request.cartera.moneda;
   const expected = proposal.impacto_esperado;
   const metrics = $('metrics');
-  for (const [label, value] of [
+  const impactClass = expected?.impacto_monetario < 0 ? 'negative' : expected?.impacto_monetario > 0 ? 'positive' : '';
+  for (const [label, value, style = ''] of [
     ['Dirección más probable', direction[proposal.direccion]],
     ['Cambio esperado', `${signed(proposal.cambio_esperado_pb)} pb`],
-    ['Impacto esperado', expected ? money(expected.impacto_monetario, currency) : '—'],
+    ['Impacto esperado', expected ? money(expected.impacto_monetario, currency) : '—', impactClass],
   ]) {
-    const card = element('div', undefined, 'card');
-    card.append(element('small', label), element('strong', value, 'metric'));
+    const card = element('div', undefined, 'indicator');
+    card.append(element('small', label), element('strong', value, `metric ${style}`));
     metrics.append(card);
   }
   metrics.hidden = false;
@@ -162,13 +217,7 @@ function renderResult(result, request, evidence) {
   chart.replaceChildren();
   for (let change = -100; change <= 100; change += 25) {
     const probability = scenarios.get(change)?.probabilidad ?? 0;
-    const bar = element('meter');
-    bar.max = 1;
-    bar.value = probability;
-    bar.setAttribute('aria-label', `${signed(change)} puntos básicos`);
-    const row = element('div', undefined, 'bar-row');
-    row.append(element('span', `${signed(change)} pb`), bar, element('span', pct(probability)));
-    chart.append(row);
+    chart.append(chartRow(`${signed(change)} pb`, probability, 1, pct(probability)));
   }
   const rows = [...scenarios.values()].sort((a, b) => a.cambio_pb - b.cambio_pb).map(scenario => [
     `${signed(scenario.cambio_pb)} pb`, pct(scenario.probabilidad),
@@ -178,16 +227,18 @@ function renderResult(result, request, evidence) {
   $('impact').replaceChildren(table(['Escenario', 'Probabilidad', 'Δ valor', 'Impacto'], rows));
   $('rationale').textContent = proposal.razonamiento;
   renderEvidence(evidence, proposal.referencias);
+  renderMarket(evidence.filter(record => record.tipo === 'mercado'), request, marketWarnings, proposal.referencias);
   renderAudit(result.estado, result.dictamen);
 }
 
 const traceLabels = {
-  solicitud: 'Solicitud recibida', evidencia: 'Evidencia MCP', mercado: 'Expectativa de Polymarket', respaldo: 'Proveedor de respaldo',
+  solicitud: 'Solicitud recibida', evidencia: 'Evidencia MCP', respaldo: 'Proveedor de respaldo',
   correccion: 'Corrección del analista', propuesta: 'Propuesta del modelo', calibracion: 'Calibración',
   sensibilidad: 'Sensibilidad de cartera', dictamen: 'Auditoría A2A', resultado: 'Resultado', error: 'Error',
 };
 
 function renderTrace(event) {
+  updatePipeline(event.tipo);
   const data = event.datos;
   const node = element('li');
   node.append(element('strong', traceLabels[event.tipo] ?? event.tipo));
@@ -201,6 +252,16 @@ function renderTrace(event) {
   ].filter(Boolean);
   node.append(element('small', detail.join(' · ')));
   $('trace').append(node);
+}
+
+function chartRow(label, value, max, formatted) {
+  const bar = element('meter');
+  bar.max = max;
+  bar.value = value;
+  bar.setAttribute('aria-label', label);
+  const row = element('div', undefined, 'bar-row');
+  row.append(element('span', label), bar, element('span', formatted));
+  return row;
 }
 
 async function readStream(response, receive) {
@@ -240,6 +301,7 @@ form.addEventListener('submit', async event => {
   status(live ? 'Ejecución en vivo en curso…' : 'Reproduciendo la ejecución archivada…');
   let request;
   let evidence = [];
+  let marketWarnings = [];
   let finished = false;
   try {
     const options = {signal: controller.signal};
@@ -266,20 +328,23 @@ form.addEventListener('submit', async event => {
         renderTrace(payload);
         if (payload.tipo === 'evidencia') {
           evidence = payload.datos.registros ?? [];
+          marketWarnings = payload.datos.avisos_mercado ?? [];
           renderEvidence(evidence);
+          renderMarket(evidence.filter(record => record.tipo === 'mercado'), request, marketWarnings);
         }
-        if (payload.tipo === 'mercado') renderMarket(payload.datos);
         if (payload.tipo === 'dictamen') renderAudit(payload.datos.estado, payload.datos);
         if (payload.tipo === 'error') throw new Error(payload.datos.mensaje);
       }
       if (name === 'final') {
-        renderResult(payload, request, evidence);
+        renderResult(payload, request, evidence, marketWarnings);
+        updatePipeline('resultado');
         finished = true;
       }
     });
     if (!finished) throw new Error('La conexión terminó antes del resultado.');
     status(live ? 'Ejecución en vivo completada.' : 'Reproducción archivada completada.');
   } catch (error) {
+    updatePipeline('error');
     status(controller.signal.aborted ? 'Ejecución detenida.' : error.message, !controller.signal.aborted);
   } finally {
     currentRun = undefined;
@@ -294,6 +359,17 @@ function renderEvaluation() {
     ['Analista antes', antes.resumen.analista], ['Analista después', despues.resumen.analista],
     ['Persistencia', despues.resumen.persistencia], ['Inercia', despues.resumen.inercia],
   ];
+  const visualizations = [
+    ['Acierto de dirección', 'acierto_direccion', 1, pct],
+    ['Brier multiclase', 'brier_medio', Math.max(1, ...series.map(([, row]) => row.brier_medio)), decimal],
+  ];
+  $('eval-charts').replaceChildren(...visualizations.map(([title, key, max, format]) => {
+    const plot = element('section', undefined, 'comparison');
+    plot.setAttribute('aria-label', title);
+    plot.append(element('h3', title));
+    for (const [label, row] of series) plot.append(chartRow(label, row[key], max, format(row[key])));
+    return plot;
+  }));
   $('eval-summary').replaceChildren(table(
     ['Método', 'Casos', 'Acierto dirección', 'P(resultado real)', 'Brier', 'Error esperado (pb)'],
     series.map(([label, row]) => [label, row.n, pct(row.acierto_direccion), pct(row.prob_real_media),

@@ -8,12 +8,14 @@ services:
     environment:
       AUDITOR_URL: http://auditor:8001
       CUOTA_LLM: /var/lib/hesperides/cuota.sqlite3
+      DATA_PLANE_CACHE: /var/lib/hesperides/fuentes.sqlite3
     volumes:
       - cuota:/var/lib/hesperides
     depends_on:
       auditor:
         condition: service_healthy
     init: true
+    restart: unless-stopped
     security_opt:
       - no-new-privileges:true
   auditor:
@@ -24,6 +26,7 @@ services:
     environment:
       WEB_LIVE_TOKEN: ""
       CUOTA_LLM: /var/lib/hesperides/cuota.sqlite3
+      DATA_PLANE_CACHE: /var/lib/hesperides/fuentes.sqlite3
     volumes:
       - cuota:/var/lib/hesperides
     healthcheck:
@@ -32,6 +35,7 @@ services:
       timeout: 3s
       retries: 12
     init: true
+    restart: unless-stopped
     security_opt:
       - no-new-privileges:true
 volumes:
