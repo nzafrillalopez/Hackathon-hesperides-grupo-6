@@ -21,6 +21,7 @@ from modules.data_plane.domain.verificacion import AfirmacionCifra, ResultadoVer
 from ..domain.dictamen import Dictamen, Observacion, RevisionRazonamiento, SolicitudAuditoria
 from ..domain.lectura import OBJETIVO_INFLACION, lecturas_dudosas
 from ..domain.prevision import PropuestaProbabilistica, problemas_con_evidencia
+from ..domain.uso_modelo import medir_modelos
 from .analista import Generacion, M, ProveedorNoDisponible
 
 # Una distribución que concentra casi todo en un escenario no refleja incertidumbre.
@@ -62,12 +63,14 @@ class Auditor:
         revisor: Revisor | None = None,
         sistema_revision: str = "",
         mensaje_revision: MensajeRevision | None = None,
+        omitir_revision_si_rechazado: bool = False,
     ) -> None:
         """Sin revisor (o sin instrucciones) solo se hacen las comprobaciones deterministas."""
         self.herramientas = herramientas
         self.revisor = revisor
         self.sistema_revision = sistema_revision
         self.mensaje_revision = mensaje_revision
+        self.omitir_revision_si_rechazado = omitir_revision_si_rechazado
 
     async def auditar(self, solicitud: SolicitudAuditoria) -> Dictamen:
         inicio = time.perf_counter()
@@ -103,15 +106,19 @@ class Auditor:
         ]
 
         modelo_revision = None
-        if self.revisor is not None and self.mensaje_revision is not None:
-            revision, modelo_revision = await self._revisar(propuesta, evidencia)
-            observaciones += revision
+        rechazado = any(observacion.severidad == "grave" for observacion in observaciones)
+        with medir_modelos() as llamadas:
+            if self.revisor is not None and self.mensaje_revision is not None:
+                if not (rechazado and self.omitir_revision_si_rechazado):
+                    revision, modelo_revision = await self._revisar(propuesta, evidencia)
+                    observaciones += revision
 
         return Dictamen(
             run_id=propuesta.run_id,
             observaciones=observaciones,
             verificaciones=verificaciones,
             modelo_revision=modelo_revision,
+            llamadas_modelo=llamadas,
             duracion_ms=round((time.perf_counter() - inicio) * 1000, 1),
         )
 

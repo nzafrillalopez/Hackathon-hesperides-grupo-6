@@ -1,4 +1,4 @@
-# Equipo 6 · Predicción de tipos
+# Mesa de Tipos · Universidad de las Hespérides · Equipo 6
 
 Ayuda a un gestor de tesorería o renta fija a evaluar un escenario de tipos antes de una
 reunión de banco central (la demo empieza con la Fed). El sistema:
@@ -270,9 +270,209 @@ Tarda unos 10 minutos: deja 30 s entre reuniones por el límite de tokens por mi
 Groq. `--reanudar` repite solo las que fallaron. El informe, con el detalle de cada reunión y
 la comparación de pesos del calibrador, queda en `full-stack/evals/resultados/`.
 
+## Demo web
+
+Desde `full-stack/server`, inicia la interfaz y la API con:
+
+```bash
+python -m uvicorn apps.api:app_desde_entorno --factory --host 127.0.0.1 --port 8000
+```
+
+Abre http://127.0.0.1:8000. La reproducción y la evaluación usan archivos del repositorio y
+funcionan sin claves. Para ejecutar en vivo, define `WEB_LIVE_TOKEN` y al menos una clave de
+modelo en `server/.env`, levanta `python -m apps.auditor --puerto 8001` en otra terminal e
+introduce el token de demo en la interfaz. El modo de evidencia **local** usa la copia del
+9 de diciembre de 2026. **Híbrida** consulta fuentes oficiales externas e incorpora las
+probabilidades de Polymarket disponibles al corte. La web presenta estos registros en el evento
+`evidencia` de SSE y distingue las cifras que cita la propuesta. El auditor contrasta las cifras
+citadas en el mismo corte. La reproducción archivada conserva los datos del caso guardado.
+
+Con Docker Compose, copia `server/.env.example` a `server/.env` si falta y ejecuta
+`docker compose up --build` desde `full-stack`. Compose mantiene A2A en la red privada y
+expone la API solo en loopback. Para acceso remoto, pon la API detrás de un proxy HTTPS,
+desactiva buffering y compresión de SSE y configura el timeout del proxy por encima de
+180 segundos. Conserva un único worker web para el límite de una previsión simultánea.
+Inyecta las claves y el token desde el entorno del despliegue.
+
+- `GET /api/archivo` reproduce el caso guardado como SSE.
+- `POST /api/previsiones` ejecuta el coordinador y entrega SSE. Requiere un token Bearer.
+- `GET /api/evaluacion` devuelve los informes anterior y posterior a las mejoras.
+- `GET /api/health` indica si la aplicación responde y si se configuró el modo en vivo.
+
+### Despliegue permanente
+
+En Vercel, importa el repositorio con **Root Directory** `full-stack` y Fluid Compute activado.
+La configuración versionada sirve `client/` y empaqueta únicamente los informes y el caso
+archivado necesarios para sus rutas de lectura. El archivo, su SSE y el dashboard funcionan
+sin un backend de previsión y sin variables privadas en Vercel.
+Genera primero un Preview desde `santiago/frontend-integracion`. La URL permanente se
+asigna en el proyecto de Vercel cuando el equipo aprueba la publicación.
+Mientras se habilita ese proyecto, la [demo pública provisional](https://clutter-unmanaged-grandkid.ngrok-free.dev/)
+sirve únicamente el archivo y la evaluación.
+
+Para habilitar el modo en vivo, despliega Docker Compose en una VM permanente. Configura
+`GEMINI_API_KEY` y `WEB_LIVE_TOKEN` únicamente en el entorno privado del servidor. Deja
+`GROQ_API_KEY` y `ANTHROPIC_API_KEY` vacías. Genera un token distinto al de la demo local.
+Compose mantiene el auditor en su red interna y comparte el volumen `cuota` entre los dos
+procesos. El volumen conserva tanto el presupuesto SQLite de Gemini como la caché de
+Polymarket que fija la evidencia por corte. Mantén una réplica web y conserva el volumen
+entre despliegues. Los límites `GEMINI_MAX_LLAMADAS_HORA` y `GEMINI_MAX_LLAMADAS_DIA`
+son globales para el analista y el auditor. Por defecto son 10 y 40 llamadas.
+
+Expón por HTTPS la API del puerto 8000 mediante un proxy en la VM. Por ejemplo, con
+Caddy y un dominio que apunte a esa VM:
+
+```caddyfile
+api.tu-dominio.example {
+    reverse_proxy 127.0.0.1:8000
+}
+```
+
+Define `MESA_BACKEND_URL=https://api.tu-dominio.example` en Vercel y vuelve a desplegar.
+La función reenvía el Bearer introducido por el usuario al backend HTTPS sin guardarlo.
+El backend valida el token y reserva cuota en el volumen antes de llamar a Gemini.
+Si Vercel no tiene configurado el origen o este no responde, la reproducción y el dashboard
+siguen disponibles. El auditor A2A permanece en la red interna de Compose.
+
+Para verificar la publicación, abre la URL Vercel desde otra red con la computadora de
+desarrollo apagada. Comprueba el archivo y los 15 casos históricos, el rechazo de un POST
+sin token y, si se habilitó el backend, una previsión híbrida autorizada hasta el dictamen.
+Vercel debe responder desde su dominio. El backend permanente debe operar desde la VM.
+
+Ejecuta `python -m pytest -q` desde `full-stack/server` y
+`node --test full-stack/tests/vercel.test.mjs` desde la raíz. Las pruebas cubren el envío
+de `DatoMercado` en `evidencia`, el descarte de observaciones posteriores al corte,
+la verificación A2A de una cita de mercado, la continuidad sin Polymarket y el archivo
+Vercel sin backend.
+
+En la validación real del caso del 9 de diciembre de 2026, Gemini propuso 15 % de mantener
+y 85 % de subir 25 pb. El impacto esperado fue −138.125 USD para la cartera de
+10 millones USD y duración modificada de 6,5. MCP entregó nueve registros, cinco de
+Polymarket. Las cotizaciones se observaron a las 17:59:13–14 UTC, antes del corte de
+las 18:00 UTC. A2A aprobó en una ronda y verificó tres de tres cifras. La disponibilidad
+de fuentes depende de sus API. Si Polymarket no responde y falta una captura elegible,
+la web informa la ausencia y el motor continúa cuando dispone de evidencia oficial.
+
 ## Pendiente
 
-- Entrada HTTP (`apps/api`) con los eventos en directo (SSE) para la interfaz.
 - Modo «solo LLM», sin evidencia MCP, como línea base de la evaluación.
 - Expectativas de mercado (letras a 3 meses y bono a 2 años) como evidencia.
 - Reintentos en las descargas de ALFRED: un 502 puntual dejó una reunión sin cuatro datos.
+
+## Fase 2 · Previsiones reutilizables y simulaciones
+
+### Decisiones de arquitectura
+
+| Problema | Solución elegida | Efecto |
+| --- | --- | --- |
+| Cambiar la exposición de cartera sin rehacer el pronóstico | El simulador del navegador parte de la previsión o de choques y probabilidades editados. Sigue la sensibilidad original por duración modificada y calcula `Σ pᵢ ΔVᵢ`. | El cálculo es local e inmediato, sin solicitudes ni gasto de modelo. Las probabilidades del analista, las de Polymarket y los supuestos de simulación permanecen visibles como distribuciones distintas. |
+| Volver a ejecutar con la misma evidencia | La API consulta MCP al corte solicitado y calcula una huella con los registros, la reunión, el modo, la configuración de Gemini y calibración y la revisión del motor y del auditor. Solo reutiliza dictámenes favorables durante 24 horas. | Una coincidencia evita toda nueva llamada LLM o A2A y recalcula sensibilidad con la función Python original. La interfaz identifica el dictamen histórico. Un cambio de corte, evidencia, configuración o revisión invalida la coincidencia. Usa `WEB_REVISION_MODELO` para invalidar resultados si cambias un alias remoto o la versión de un auditor desplegado aparte. |
+| Evitar trabajo que no cambia un dictamen | El analista reutiliza el resultado MCP de la misma consulta durante una corrección. El auditor mantiene sus comprobaciones MCP independientes y omite la revisión LLM cuando una comprobación grave ya determina el rechazo. | Se preservan verificación de cifras, reglas y recuperación. Se mantienen dos intentos locales de propuesta por ronda, un máximo de dos rondas A2A y el plazo web de 180 segundos. |
+| Medir sin revelar prompts ni claves | Se registra una llamada al reservar cuota en cada invocación de proveedor. Se devuelven rol, latencias, reintentos y tokens conocidos por SSE. El coste solo se estima si se conoce el uso de todas las llamadas y hay tarifa para todos sus modelos. | Usa `WEB_TARIFAS_LLM_JSON` como mapa de versión reportada a `[USD_entrada_por_millón, USD_salida_por_millón]`. Los cargos reales, tokens sin respuesta de uso y reintentos HTTP internos no se infieren. |
+| Evitar concurrencia y reenvíos facturados | Bearer validado en la API, una previsión a la vez por proceso, SQLite compartido y `Idempotency-Key` declarada por el navegador. El registro guarda solo la huella durante una hora. | Los reenvíos con la misma clave reciben 409 una vez libre el cupo; una ejecución concurrente recibe 429. Reiniciar conserva el presupuesto y las huellas cuando se conserva el disco. El límite de Gemini es global para analista y auditor. |
+
+**Reutilizamos** el coordinador, el analista, MCP, el adaptador Polymarket y sus filtros de
+corte, los contratos y transporte A2A, las fórmulas Python y los informes históricos originales.
+**Modificamos** la composición web, la instrumentación de la reserva de cuota, el dictamen
+compatible hacia atrás y la decisión de invocar la revisión opcional del auditor.
+**Incorporamos** el simulador, el almacén de previsiones auditadas, la protección contra reenvíos,
+el resumen de consumo y la entrada Docker de una sola instancia para Render.
+
+### Comparación y robustez
+
+Desde `full-stack/server`, ejecuta `python -m apps.medir_harness`. El ensayo reutiliza las
+distribuciones de las mismas 15 reuniones históricas y fuerza el mismo rechazo determinista
+inicial en los dos recorridos. Con propuestas y decisiones finales idénticas, las lecturas
+del analista pasan de 30 a 15 y las revisiones de 30 a 15. Las llamadas programadas de modelo
+pasan de 60 a 45 en ese escenario de corrección. Es una reproducción guionada, sin tokens ni
+red. Sus tiempos locales no estiman la latencia de Gemini ni el ahorro de un backtest real.
+
+La suite agrega regresiones para la reutilización al cambiar la cartera, la invalidación al
+cambiar el corte, el doble envío y la reapertura de SQLite. Las pruebas originales cubren
+indisponibilidad o cuota del proveedor, evidencia insuficiente, suma de probabilidades,
+rechazo por A2A, cotizaciones fuera de corte y concurrencia. El dashboard conserva la
+metodología y las métricas de los informes versionados.
+
+### Backend temporal y opciones permanentes
+
+El Preview de prueba usa `MESA_BACKEND_URL` solo en su despliegue. El origen de producción
+Vercel permanece archivado. El entorno temporal presupone una máquina activa, TLS,
+un token de demo privado y SQLite durable ante reinicios del proceso. No equivale a un
+backend permanente.
+
+Para un servicio Render Docker, configura `full-stack` como raíz, `Dockerfile` como imagen y
+`python -m apps.render_web` como comando de arranque. Monta un disco escribible para el
+usuario del contenedor en `MESA_DATA_DIR` (por defecto `/var/lib/hesperides`). El arranque
+rechaza el modo en vivo sin dicho montaje. Expón solo el puerto HTTP que indica `PORT` y
+usa `/api/health` como comprobación. El auditor arranca en loopback y comparte cuota, caché
+de mercados y registro SQLite. Guarda `GEMINI_API_KEY` y `WEB_LIVE_TOKEN` únicamente en las
+variables privadas del backend. Conecta primero un Preview con la URL HTTPS de ese backend.
+
+- **Render gratuito con SQLite local:** coste de plataforma cero dentro de los límites. Pierde
+  las cuotas y la caché al reiniciar o suspenderse, por lo que el arranque falla de forma segura
+  si se intenta activar la ejecución real sin disco. [Límites de Render Free](https://render.com/docs/free)
+- **Render gratuito con Neon Free:** ambos tienen planes de coste cero dentro de sus límites.
+  Requiere portar las transacciones de cuota, claves de reenvío y capturas a Postgres antes de
+  habilitarlo. Render puede suspender el proceso y Neon aplica límites de cómputo y datos.
+  [Render Free](https://render.com/docs/free) · [Neon Free](https://neon.com/pricing)
+- **VM gratuita con volumen persistente:** permite ejecutar el Compose actual con SQLite.
+  Oracle Cloud Always Free es una opción sujeta a capacidad, elegibilidad y condiciones de
+  inactividad. El equipo tendría que dar acceso a la VM y operar TLS y actualizaciones.
+  [Oracle Cloud Free Tier](https://www.oracle.com/cloud/free/)
+- **Render con disco de pago:** desde 7,25 USD por mes con una instancia de 512 MB
+  y un disco de 1 GB, antes del consumo de Gemini. Con 2 GB de RAM y el mismo disco,
+  la referencia es 25,25 USD por mes. Mide la memoria de los procesos web, A2A y MCP
+  antes de elegir. No se aprovisionó ningún servicio de pago.
+  [Cómputo de Render](https://render.com/articles/set-up-self-hosted-github-actions-runners-on-render) · [Almacenamiento de Render](https://render.com/pricing)
+
+### Estado del ensayo y reanudación
+
+- [Producción archivada](https://mesa-de-tipos-equipo-6.vercel.app/) permanece en
+  `d413174`, sin modo en vivo. El [Preview de Fase 2](https://mesa-de-tipos-equipo-6-txe723cqm-lichatuca13.vercel.app/)
+  requiere acceso Vercel y un token de demo. Solo ese Preview conecta al backend temporal.
+- La prueba en Chrome externo usó Gemini real, nueve registros MCP incluidos cinco de
+  Polymarket al corte y un dictamen A2A aprobado con tres cifras verificadas. El consumo
+  registrado fue de dos llamadas, 5.929 tokens de entrada y 1.709 de salida. Al duplicar
+  la cartera se reutilizó el mismo dictamen con cero llamadas. El simulador tampoco
+  hizo solicitudes. El backend rechazó la concurrencia con 429 y el reenvío con 409.
+- El ensayo temporal usa seis llamadas de Gemini por hora y doce al día. Analista,
+  auditor, caché y protección de reenvío conservan el estado en SQLite. Las credenciales
+  se configuran solo en el backend. No copies el `.env` al proyecto Vercel.
+  Un proceso nuevo abrió la misma base con el presupuesto de llamadas nuevas en cero
+  y calculó un impacto de −414.375 USD para 30 millones USD. La cuota conservó sus dos
+  llamadas y el reenvío se rechazó con 409. El acceso de automatización temporal a
+  Vercel se revocó tras el ensayo.
+- Para continuar, valida Python con `python -m pytest -q` desde `full-stack/server`,
+  Node con `node --test full-stack/tests/*.test.mjs` desde la raíz y ejecuta luego el
+  benchmark guionado. Falta elegir un alojamiento permanente con almacenamiento aprobado,
+  medir la RAM del contenedor y ensayar su arranque y recuperación con la computadora
+  de desarrollo apagada. Mantén el despliegue en Preview hasta aprobar esos pasos.
+
+### Prueba manual del Preview
+
+1. Abre el [Preview de Fase 2](https://mesa-de-tipos-equipo-6-txe723cqm-lichatuca13.vercel.app/)
+   en Chrome con una cuenta de Vercel autorizada para el proyecto. El backend temporal
+   debe estar activo.
+2. Selecciona **Ejecución en vivo** y **Híbrida**. Para repetir el ensayo, conserva la
+   reunión del 9 de diciembre de 2026 y el corte `2026-12-08T19:00:00+01:00`.
+   Introduce únicamente `WEB_LIVE_TOKEN` en **Token de demo**. Si compartes pantalla,
+   pausa la transmisión antes de consultar tu archivo privado o pegar el token.
+3. Pulsa **Ejecutar previsión**. Comprueba la evidencia MCP, la hora de las cotizaciones
+   de Polymarket, la sensibilidad, el dictamen y **Consumo del motor**.
+4. En **Simulación de escenarios alternativos**, pulsa **Copiar previsión**, cambia el valor,
+   la duración o los escenarios y pulsa **Recalcular**. Los porcentajes deben sumar 100.
+   Para probar la caché del servidor, vuelve al formulario de previsión y cambia solo la
+   cartera. Si siguen coincidiendo evidencia, corte y modelo y la entrada está vigente,
+   el resultado mostrará el dictamen original y cero llamadas nuevas.
+
+### Siguiente paso de alojamiento
+
+Primero selecciona una VM con volumen persistente ya autorizado. Es la ruta que conserva
+Docker Compose y SQLite sin migración. Si eliges Render con disco, confirma el plan tras
+medir la RAM conjunta de web, A2A y MCP, y usa la entrada `apps.render_web`. La alternativa
+Render Free con Postgres requiere implementar y probar primero la persistencia transaccional.
+
+Configura en el servidor una clave Gemini y un token de demo nuevos. Conecta la URL HTTPS
+solo a un Preview y verifica desde otra red una ejecución auditada, un reenvío rechazado,
+el límite de consumo y la reutilización después de reiniciar el contenedor. Conserva la
+producción archivada hasta aprobar el backend permanente y su presupuesto.

@@ -3,11 +3,12 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, computed_field
+from pydantic import BaseModel, Field, computed_field, model_serializer
 
 from modules.data_plane.domain.verificacion import ResultadoVerificacion
 
 from .prevision import Contrato, PropuestaProbabilistica
+from .uso_modelo import LlamadaModelo
 
 TipoObservacion = Literal[
     "cifra", "referencia", "coherencia", "extremo", "calibracion", "interpretacion", "revision"
@@ -49,6 +50,7 @@ class Dictamen(Contrato):
     verificaciones: list[ResultadoVerificacion] = []
     # Modelo que revisó el razonamiento, o None si la revisión no estuvo disponible.
     modelo_revision: str | None = None
+    llamadas_modelo: list[LlamadaModelo] = Field(default_factory=list)
     # Tiempo de trabajo del auditor; el analista lo resta del de ida y vuelta por A2A
     # para separar el coste del protocolo del de la auditoría.
     duracion_ms: float | None = Field(default=None, ge=0)
@@ -63,6 +65,13 @@ class Dictamen(Contrato):
         if "aviso" in severidades:
             return "con_observaciones"
         return "aprobado"
+
+    @model_serializer(mode="wrap")
+    def serializar(self, handler):
+        datos = handler(self)
+        if not self.llamadas_modelo:
+            datos.pop("llamadas_modelo", None)
+        return datos
 
     def graves(self) -> list[str]:
         return [o.mensaje for o in self.observaciones if o.severidad == "grave"]

@@ -103,7 +103,8 @@ def crear_auditor(herramientas: HerramientasAuditoria) -> Auditor:
     hay_clave = any(os.environ.get(clave) for clave in CLAVES_PROVEEDORES)
     revisor = crear_pronosticador() if hay_clave else None
     return Auditor(
-        herramientas, revisor, sistema_revision=SISTEMA_AUDITOR, mensaje_revision=mensaje_revision
+        herramientas, revisor, sistema_revision=SISTEMA_AUDITOR, mensaje_revision=mensaje_revision,
+        omitir_revision_si_rechazado=True,
     )
 
 
