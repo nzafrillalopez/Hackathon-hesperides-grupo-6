@@ -2,10 +2,10 @@ import json
 import re
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
-from sqlite3 import Error as ErrorSQLite
 
 import httpx
 
+from modules.persistencia import ERRORES_PERSISTENCIA
 from ..application.obtener_evidencia import filtrar_evidencia
 from ..domain.evidencia import ConsultaEvidencia, FuenteNoDisponible, HORA_FED, ResultadoEvidencia
 from ..domain.mercado import PREFIJO_POLYMARKET, DireccionMercado, EscenarioMercado, ExpectativaMercado
@@ -102,7 +102,7 @@ class MercadoPolymarket:
             expectativa = self._leer_cache(clave_corte, consulta) or expectativa
             observacion = max(e.observado_en for e in expectativa.escenarios)
             self.paginas.guardar_captura(clave, observacion, expectativa.model_dump_json())
-        except ErrorSQLite:
+        except ERRORES_PERSISTENCIA:
             aviso = "La lectura de mercado no se pudo guardar en caché."
         return _resultado(consulta, expectativa, aviso=aviso)
 
@@ -116,7 +116,7 @@ class MercadoPolymarket:
                 consulta.as_of - VENTANA <= e.observado_en <= consulta.as_of for e in expectativa.escenarios
             ):
                 return expectativa
-        except (ErrorSQLite, ValueError):
+        except (*ERRORES_PERSISTENCIA, ValueError):
             return None
         return None
 

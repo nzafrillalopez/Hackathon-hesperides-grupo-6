@@ -12,7 +12,6 @@ from hashlib import sha256
 from pathlib import Path
 from re import fullmatch
 from secrets import compare_digest
-from sqlite3 import Error as ErrorSQLite
 from typing import Literal
 from uuid import uuid4
 
@@ -27,6 +26,7 @@ from starlette.responses import FileResponse, JSONResponse, StreamingResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
+from modules.persistencia import ERRORES_PERSISTENCIA
 from modules.data_plane.domain.sensibilidad import calcular_sensibilidad
 from modules.data_plane.infrastructure.evidencia_local import ARCHIVO_DEMO, leer_copia_local
 from modules.engine.application.analista import Analista, ProveedorNoDisponible, SinEvidencia, Traza
@@ -186,7 +186,7 @@ async def ejecutar_live(solicitud, emitir, url_auditor, cache=None, revision=Non
             if huella is not None:
                 try:
                     cache.guardar(huella, resultado)
-                except ErrorSQLite:
+                except ERRORES_PERSISTENCIA:
                     LOGGER.warning("No se pudo conservar la previsión auditada %s", solicitud.run_id)
             return resultado
     finally:
@@ -341,7 +341,7 @@ def crear_app(*, ejecutar=ejecutar_live, token=None, url_auditor="http://127.0.0
             if solicitudes is not None and clave is not None and not solicitudes.reservar(clave):
                 ocupado.release()
                 return JSONResponse({"error": "Esta solicitud ya fue recibida."}, status_code=409)
-        except ErrorSQLite:
+        except ERRORES_PERSISTENCIA:
             ocupado.release()
             return JSONResponse({"error": "El registro de solicitudes no está disponible."}, status_code=503)
         return FlujoSSE(flujo_live(solicitud, ejecutar, url_auditor, tarifas or {}), ocupado)

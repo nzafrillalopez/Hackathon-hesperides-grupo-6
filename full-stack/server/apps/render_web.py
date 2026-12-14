@@ -58,11 +58,13 @@ def main():
     if not entorno.get("GEMINI_API_KEY"):
         raise SystemExit("Configura GEMINI_API_KEY antes de habilitar el modo en vivo.")
 
-    estado = directorio_persistente()
-    entorno.update(
-        CUOTA_LLM=str(estado / "cuota.sqlite3"), DATA_PLANE_CACHE=str(estado / "fuentes.sqlite3"),
-        GROQ_API_KEY="", ANTHROPIC_API_KEY="",
-    )
+    if not entorno.get("DATABASE_URL"):
+        estado = directorio_persistente()
+        entorno.update(
+            CUOTA_LLM=str(estado / "cuota.sqlite3"),
+            DATA_PLANE_CACHE=str(estado / "fuentes.sqlite3"),
+        )
+    entorno.update(GROQ_API_KEY="", ANTHROPIC_API_KEY="")
     procesos = []
 
     def terminar(*_):

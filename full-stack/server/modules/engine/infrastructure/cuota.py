@@ -9,13 +9,12 @@ sus usuarios, y así funciona como presupuesto total de la clave.
 """
 
 import os
-import sqlite3
 import time
 from collections.abc import Callable, Sequence
-from contextlib import closing
 from pathlib import Path
 
 from modules.data_plane.domain.evidencia import ResultadoEvidencia
+from modules.persistencia import Persistencia
 
 from ..application.analista import (
     Generacion,
@@ -46,15 +45,14 @@ class Cuota:
     ) -> None:
         if por_hora < 0 or por_dia < 0:
             raise ValueError("Los límites de la cuota no pueden ser negativos.")
-        archivo.parent.mkdir(parents=True, exist_ok=True)
-        self.archivo = archivo
+        self.persistencia = Persistencia(archivo)
         self.por_hora = por_hora
         self.por_dia = por_dia
         self.reloj = reloj
-        with closing(sqlite3.connect(archivo)) as db, db:
+        with self.persistencia.conectar(inicializar=True) as db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS llamadas "
-                "(proveedor TEXT NOT NULL, instante REAL NOT NULL)"
+                "(proveedor TEXT NOT NULL, instante DOUBLE PRECISION NOT NULL)"
             )
 
     def reservar(self, proveedor: str) -> None:
@@ -63,36 +61,28 @@ class Cuota:
         La llamada cuenta aunque luego falle: un proveedor que falla también gasta cuota.
         """
         ahora = self.reloj()
-        # isolation_level=None + BEGIN IMMEDIATE: dos procesos no pueden reservar a la vez
-        # la última llamada disponible.
-        with closing(sqlite3.connect(self.archivo, timeout=10, isolation_level=None)) as db:
-            db.execute("BEGIN IMMEDIATE")
-            try:
-                db.execute("DELETE FROM llamadas WHERE instante <= ?", (ahora - DIA,))
-                en_hora, en_dia = db.execute(
-                    "SELECT COALESCE(SUM(instante > ?), 0), COUNT(*) FROM llamadas "
-                    "WHERE proveedor = ?",
-                    (ahora - HORA, proveedor),
-                ).fetchone()
-                if en_hora >= self.por_hora:
-                    raise ProveedorNoDisponible(
-                        f"Cuota local de {proveedor} agotada: {self.por_hora} llamadas por hora."
-                    )
-                if en_dia >= self.por_dia:
-                    raise ProveedorNoDisponible(
-                        f"Cuota local de {proveedor} agotada: {self.por_dia} llamadas al día."
-                    )
-                db.execute("INSERT INTO llamadas VALUES (?, ?)", (proveedor, ahora))
-            except BaseException:
-                db.execute("ROLLBACK")
-                raise
-            db.execute("COMMIT")
+        with self.persistencia.conectar(cuota=True) as db:
+            db.execute("DELETE FROM llamadas WHERE instante <= ?", (ahora - DIA,))
+            en_hora, en_dia = db.execute(
+                "SELECT COUNT(CASE WHEN instante > ? THEN 1 END), COUNT(*) FROM llamadas "
+                "WHERE proveedor = ?",
+                (ahora - HORA, proveedor),
+            ).fetchone()
+            if en_hora >= self.por_hora:
+                raise ProveedorNoDisponible(
+                    f"Cuota local de {proveedor} agotada: {self.por_hora} llamadas por hora."
+                )
+            if en_dia >= self.por_dia:
+                raise ProveedorNoDisponible(
+                    f"Cuota local de {proveedor} agotada: {self.por_dia} llamadas al día."
+                )
+            db.execute("INSERT INTO llamadas VALUES (?, ?)", (proveedor, ahora))
 
     def usadas(self, proveedor: str) -> tuple[int, int]:
         ahora = self.reloj()
-        with closing(sqlite3.connect(self.archivo)) as db:
+        with self.persistencia.conectar() as db:
             return db.execute(
-                "SELECT COALESCE(SUM(instante > ?), 0), COALESCE(SUM(instante > ?), 0) "
+                "SELECT COUNT(CASE WHEN instante > ? THEN 1 END), COUNT(CASE WHEN instante > ? THEN 1 END) "
                 "FROM llamadas WHERE proveedor = ?",
                 (ahora - HORA, ahora - DIA, proveedor),
             ).fetchone()
