@@ -88,3 +88,43 @@ def test_postgresql_falla_sin_recurrir_a_sqlite(tmp_path, monkeypatch):
         with Persistencia(archivo).conectar(inicializar=True):
             pytest.fail("No se esperaba una conexión")
     assert not archivo.exists()
+
+
+def test_diagnostico_tls_no_expone_la_uri(monkeypatch, tmp_path):
+    psycopg = pytest.importorskip("psycopg")
+    uri = "postgresql://rol:secreto@db.example/db?sslmode=require&channel_binding=require"
+
+    def fallo(conexion, **opciones):
+        assert conexion == uri
+        assert opciones["sslmode"] == "verify-full"
+        assert opciones["sslrootcert"] == "system"
+        raise psycopg.OperationalError(f"SSL error: certificate verify failed ({uri})")
+
+    monkeypatch.setenv("DATABASE_URL", uri)
+    monkeypatch.setattr(psycopg, "connect", fallo)
+    with pytest.raises(ERRORES_PERSISTENCIA, match="conexión; categoría: TLS o certificados") as error:
+        with Persistencia(tmp_path / "estado.db").conectar():
+            pytest.fail("No se esperaba una conexión")
+    assert "secreto" not in str(error.value)
+    assert "db.example" not in str(error.value)
+    assert error.value.__suppress_context__
+
+
+def test_diagnostico_sql_distingue_permisos_de_inicializacion(monkeypatch, tmp_path):
+    from contextlib import contextmanager
+
+    psycopg = pytest.importorskip("psycopg")
+
+    @contextmanager
+    def conexion(*args, **kwargs):
+        class Conexion:
+            def execute(self, sql, parametros):
+                if sql.startswith("CREATE TABLE"):
+                    raise psycopg.errors.InsufficientPrivilege("Secreto del servidor")
+
+        yield Conexion()
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://db.example/db")
+    monkeypatch.setattr(psycopg, "connect", conexion)
+    with pytest.raises(ERRORES_PERSISTENCIA, match="inicialización de tablas; categoría: SQL; SQLSTATE: 42501"):
+        SolicitudesRecientes(tmp_path / "estado.db")

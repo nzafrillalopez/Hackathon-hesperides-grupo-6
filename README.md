@@ -435,6 +435,15 @@ entorno privado y ejecuta `python -m pytest -q tests/test_persistencia_postgresq
 desde `full-stack/server`. Usa una base de pruebas con permiso para crear esquemas.
 La suite crea y elimina un esquema aislado.
 
+Si Render termina con `ErrorPostgreSQL`, busca en el log la fase, la categoría,
+el SQLSTATE y las versiones de psycopg y libpq. El mensaje omite la URI y la
+respuesta original del controlador. Para aislar un fallo inicial, copia en Render
+el valor de **Connect** de Neon con **Connection pooling** desactivado, sin
+`DATABASE_URL=` ni comillas. Conserva `channel_binding=require` si Neon lo incluye.
+La aplicación exige `verify-full` y la imagen apunta al almacén CA del sistema.
+Si falla la inicialización de tablas con SQLSTATE 42501, verifica que el rol
+seleccionado tenga permiso de creación en el esquema de la base dedicada.
+
 ### Estado del ensayo y reanudación
 
 - [Producción archivada](https://mesa-de-tipos-equipo-6.vercel.app/) permanece en
