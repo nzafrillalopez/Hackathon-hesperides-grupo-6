@@ -7,10 +7,12 @@ import sys
 import time
 from pathlib import Path
 from re import sub
-from urllib.error import URLError
-from urllib.request import urlopen
+from urllib.error import HTTPError, URLError
+from urllib.request import ProxyHandler, build_opener
 
-AUDITOR = "http://127.0.0.1:8001"
+HOST_AUDITOR = "127.0.0.1"
+PUERTO_AUDITOR = 8001
+ESPERA_AUDITOR_S = 60
 
 
 def directorio_persistente():
@@ -31,22 +33,34 @@ def directorio_persistente():
     return ruta
 
 
-def esperar_auditor(proceso):
-    for _ in range(120):
-        if proceso.poll() is not None:
-            break
+def esperar_auditor(proceso, url, espera=ESPERA_AUDITOR_S):
+    abrir = build_opener(ProxyHandler({})).open
+    limite = time.monotonic() + espera
+    ultimo = "sin respuesta"
+    while (restante := limite - time.monotonic()) > 0:
+        codigo = proceso.poll()
+        if codigo is not None:
+            raise RuntimeError(
+                f"El auditor A2A terminó antes de estar listo (código {codigo}). "
+                "Revisa los registros del subproceso auditor."
+            )
         try:
-            with urlopen(f"{AUDITOR}/.well-known/agent-card.json", timeout=1) as respuesta:
-                if respuesta.status == 200:
+            with abrir(f"{url}/.well-known/agent-card.json", timeout=min(1, restante)) as respuesta:
+                if respuesta.status == 200 and proceso.poll() is None:
                     return
-        except (URLError, TimeoutError):
-            pass
-        time.sleep(.25)
-    raise RuntimeError("El auditor privado no comenzó a responder.")
+                ultimo = f"HTTP {respuesta.status}"
+        except HTTPError as error:
+            ultimo = f"HTTP {error.code}"
+            error.close()
+        except (URLError, TimeoutError) as error:
+            ultimo = type(getattr(error, "reason", error)).__name__
+        time.sleep(min(.25, max(0, limite - time.monotonic())))
+    raise RuntimeError(f"El auditor A2A no estuvo listo en {espera}s (última sonda: {ultimo}).")
 
 
 def main():
-    entorno = dict(os.environ, AUDITOR_URL=AUDITOR)
+    url_auditor = f"http://{HOST_AUDITOR}:{PUERTO_AUDITOR}"
+    entorno = dict(os.environ, AUDITOR_URL=url_auditor)
     puerto = int(entorno.get("PORT", "8000"))
     web = [
         sys.executable, "-m", "uvicorn", "apps.api:app_desde_entorno",
@@ -55,14 +69,18 @@ def main():
     ]
     if not entorno.get("WEB_LIVE_TOKEN"):
         os.execve(sys.executable, web, entorno)
+    if puerto == PUERTO_AUDITOR:
+        raise SystemExit("PORT debe ser distinto del puerto interno del auditor A2A.")
     if not entorno.get("GEMINI_API_KEY"):
         raise SystemExit("Configura GEMINI_API_KEY antes de habilitar el modo en vivo.")
 
-    estado = directorio_persistente()
-    entorno.update(
-        CUOTA_LLM=str(estado / "cuota.sqlite3"), DATA_PLANE_CACHE=str(estado / "fuentes.sqlite3"),
-        GROQ_API_KEY="", ANTHROPIC_API_KEY="",
-    )
+    if not entorno.get("DATABASE_URL"):
+        estado = directorio_persistente()
+        entorno.update(
+            CUOTA_LLM=str(estado / "cuota.sqlite3"),
+            DATA_PLANE_CACHE=str(estado / "fuentes.sqlite3"),
+        )
+    entorno.update(GROQ_API_KEY="", ANTHROPIC_API_KEY="")
     procesos = []
 
     def terminar(*_):
@@ -71,10 +89,11 @@ def main():
     signal.signal(signal.SIGTERM, terminar)
     try:
         auditor = subprocess.Popen(
-            [sys.executable, "-m", "apps.auditor", "--puerto", "8001"], env=entorno,
+            [sys.executable, "-m", "apps.auditor", "--host", HOST_AUDITOR,
+             "--puerto", str(PUERTO_AUDITOR)], env=entorno,
         )
         procesos.append(auditor)
-        esperar_auditor(auditor)
+        esperar_auditor(auditor, url_auditor)
         procesos.append(subprocess.Popen(web, env=entorno))
         while all(proceso.poll() is None for proceso in procesos):
             time.sleep(.5)

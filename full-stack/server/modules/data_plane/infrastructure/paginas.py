@@ -9,6 +9,8 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from modules.persistencia import Persistencia
+
 from ..domain.evidencia import FuenteNoDisponible
 
 VIGENCIA_INDICE = timedelta(minutes=2)
@@ -43,21 +45,31 @@ class Paginas:
     def __init__(
         self, archivo: Path, descargar: Callable[[str], str] = descargar_texto
     ) -> None:
-        archivo.parent.mkdir(parents=True, exist_ok=True)
         self.archivo = archivo
+        self.persistencia = Persistencia(archivo)
         self.descargar = descargar
-        with closing(sqlite3.connect(archivo)) as db, db:
+        with self.persistencia.conectar(inicializar=True) as db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS paginas "
-                "(url TEXT PRIMARY KEY, contenido TEXT NOT NULL, descargado REAL NOT NULL)"
+                "(url TEXT PRIMARY KEY, contenido TEXT NOT NULL, descargado DOUBLE PRECISION NOT NULL)"
             )
             db.execute(
                 "CREATE TABLE IF NOT EXISTS capturas "
-                "(url TEXT NOT NULL, capturada REAL NOT NULL, contenido TEXT NOT NULL, "
+                "(url TEXT NOT NULL, capturada DOUBLE PRECISION NOT NULL, contenido TEXT NOT NULL, "
                 "PRIMARY KEY (url, capturada))"
             )
 
     def ultima_captura(self, url: str, hasta: datetime) -> tuple[datetime, str] | None:
+        if self.persistencia.url:
+            with self.persistencia.conectar() as db:
+                fila = self._captura_hasta(db, url, hasta)
+        else:
+            fila = self._captura_sqlite(url, hasta)
+        if fila is None:
+            return None
+        return datetime.fromtimestamp(fila[0], UTC), fila[1]
+
+    def _captura_sqlite(self, url, hasta):
         if not self.archivo.is_file():
             return None
         ruta = f"{self.archivo.resolve().as_uri()}?mode=ro"
@@ -67,24 +79,25 @@ class Paginas:
             ).fetchone()
             if tabla is None:
                 return None
-            fila = db.execute(
-                "SELECT capturada, contenido FROM capturas "
-                "WHERE url = ? AND capturada <= ? ORDER BY capturada DESC LIMIT 1",
-                (url, hasta.timestamp()),
-            ).fetchone()
-        if fila is None:
-            return None
-        return datetime.fromtimestamp(fila[0], UTC), fila[1]
+            return self._captura_hasta(db, url, hasta)
+
+    @staticmethod
+    def _captura_hasta(db, url, hasta):
+        return db.execute(
+            "SELECT capturada, contenido FROM capturas "
+            "WHERE url = ? AND capturada <= ? ORDER BY capturada DESC LIMIT 1",
+            (url, hasta.timestamp()),
+        ).fetchone()
 
     def guardar_captura(self, url: str, capturada: datetime, contenido: str) -> None:
-        with closing(sqlite3.connect(self.archivo)) as db, db:
+        with self.persistencia.conectar() as db:
             db.execute(
                 "INSERT INTO capturas VALUES (?, ?, ?) ON CONFLICT (url, capturada) DO NOTHING",
                 (url, capturada.timestamp(), contenido),
             )
 
     def obtener(self, url: str, vigencia: timedelta) -> str:
-        with closing(sqlite3.connect(self.archivo)) as db:
+        with self.persistencia.conectar() as db:
             pagina = db.execute(
                 "SELECT contenido, descargado FROM paginas WHERE url = ?", (url,)
             ).fetchone()
@@ -93,7 +106,7 @@ class Paginas:
             return pagina[0]
 
         contenido = self.descargar(url)
-        with closing(sqlite3.connect(self.archivo)) as db, db:
+        with self.persistencia.conectar() as db:
             db.execute(
                 "INSERT INTO paginas VALUES (?, ?, ?) "
                 "ON CONFLICT(url) DO UPDATE SET "

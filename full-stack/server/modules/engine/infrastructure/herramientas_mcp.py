@@ -28,7 +28,7 @@ _AFIRMACION = TypeAdapter(AfirmacionCifra)
 def servidor_stdio() -> StdioServerParameters:
     """Lanza apps/data_mcp.py como subproceso, igual que lo haría cualquier cliente MCP."""
     entorno_cache = {
-        clave: os.environ[clave] for clave in ("DATA_PLANE_CACHE", "XDG_CACHE_HOME") if clave in os.environ
+        clave: os.environ[clave] for clave in ("DATA_PLANE_CACHE", "XDG_CACHE_HOME", "DATABASE_URL") if clave in os.environ
     }
     return StdioServerParameters(
         command=sys.executable, args=["-m", "apps.data_mcp"], cwd=RAIZ_SERVIDOR, env=entorno_cache,

@@ -2,12 +2,12 @@ import os
 from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
-from sqlite3 import Error as ErrorSQLite
 from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
+from modules.persistencia import ERRORES_PERSISTENCIA
 from modules.data_plane.application.obtener_evidencia import combinar_evidencia, filtrar_evidencia
 from modules.data_plane.domain.evidencia import ConsultaEvidencia, ResultadoEvidencia
 from modules.data_plane.domain.mercado import PREFIJO_POLYMARKET
@@ -51,7 +51,7 @@ def crear_servidor(
 
         try:
             en_linea = consultar_fuentes_fed(consulta, paginas or Paginas(_ruta_cache()))
-        except (OSError, ErrorSQLite):
+        except (OSError, *ERRORES_PERSISTENCIA):
             return filtrar_evidencia(
                 consulta, locales, ["No se pudo abrir la caché de fuentes en línea."]
             )
@@ -61,7 +61,7 @@ def crear_servidor(
         try:
             proveedor = mercado if mercado is not None else MercadoPolymarket(paginas or Paginas(_ruta_cache()))
             return proveedor.consultar(consulta)
-        except (OSError, ErrorSQLite):
+        except (OSError, *ERRORES_PERSISTENCIA):
             return filtrar_evidencia(
                 consulta, (), ["Polymarket: no se pudo abrir la caché de mercado."],
             )

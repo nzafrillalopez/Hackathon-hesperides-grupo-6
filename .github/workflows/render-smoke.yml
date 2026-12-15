@@ -1,0 +1,44 @@
+name: Arranque Docker de Render
+
+on:
+  push:
+    branches: [santiago/postgresql-render]
+  pull_request:
+    paths:
+      - '.github/workflows/render-smoke.yml'
+      - 'full-stack/Dockerfile'
+      - 'full-stack/server/**'
+
+permissions:
+  contents: read
+
+jobs:
+  render-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Arrancar la imagen con PostgreSQL y el auditor privado
+        shell: bash
+        run: |
+          trap 'docker logs mesa-web 2>&1 || true; docker rm -f mesa-web mesa-db >/dev/null 2>&1 || true; docker volume rm mesa-socket >/dev/null 2>&1 || true' EXIT
+          docker build -t mesa-render ./full-stack
+          docker volume create mesa-socket
+          docker run -d --name mesa-db --network none \
+            -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_PASSWORD=solo-ci \
+            -v mesa-socket:/var/run/postgresql postgres:17-alpine
+          timeout 45 bash -c 'until docker exec mesa-db pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
+          docker run -d --name mesa-web --memory 512m -p 127.0.0.1:18000:8000 \
+            -v mesa-socket:/var/run/postgresql \
+            -e 'DATABASE_URL=dbname=postgres user=postgres host=/var/run/postgresql' \
+            -e GEMINI_API_KEY=ficticia-sin-llamadas -e WEB_LIVE_TOKEN=ficticio-para-ci \
+            -e HTTP_PROXY=http://127.0.0.1:1 -e http_proxy=http://127.0.0.1:1 \
+            mesa-render python -m apps.render_web
+          timeout 70 bash -c 'until curl --fail --silent --max-time 2 http://127.0.0.1:18000/api/health | grep -F "\"vivo_habilitado\":true"; do
+            test "$(docker inspect -f "{{.State.Running}}" mesa-web)" = true || exit 1
+            sleep 1
+          done'
+          test "$(curl --silent -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18000/api/previsiones)" = 401
+          docker exec mesa-db psql -U postgres -Atc \
+            "SELECT to_regclass('llamadas') IS NOT NULL AND to_regclass('solicitudes_web') IS NOT NULL" | grep -Fx t
+          docker exec mesa-web python -c "from urllib.request import ProxyHandler, build_opener; assert b'auditar_propuesta' in build_opener(ProxyHandler({})).open('http://127.0.0.1:8001/.well-known/agent-card.json').read()"

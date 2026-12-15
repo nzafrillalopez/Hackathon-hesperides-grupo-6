@@ -7,6 +7,7 @@ es el Dictamen. Si algo falla en el auditor, la parte de datos lleva {"error": .
 
 import logging
 from typing import Any, Self
+from urllib.parse import urlsplit
 
 import httpx
 from a2a.client import A2AClientError, Client, ClientConfig, create_client
@@ -133,7 +134,8 @@ class ClienteAuditorA2A:
 
     def _nuevo_http(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
-            base_url=self.url_base, timeout=self.espera_s, transport=self.transporte
+            base_url=self.url_base, timeout=self.espera_s, transport=self.transporte,
+            trust_env=urlsplit(self.url_base).hostname not in {"127.0.0.1", "::1", "localhost"},
         )
 
     async def _conectar(self, http: httpx.AsyncClient) -> Client:

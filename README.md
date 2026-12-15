@@ -393,37 +393,62 @@ indisponibilidad o cuota del proveedor, evidencia insuficiente, suma de probabil
 rechazo por A2A, cotizaciones fuera de corte y concurrencia. El dashboard conserva la
 metodología y las métricas de los informes versionados.
 
-### Backend temporal y opciones permanentes
+### Despliegue en Render Free con Neon PostgreSQL
 
-El Preview de prueba usa `MESA_BACKEND_URL` solo en su despliegue. El origen de producción
-Vercel permanece archivado. El entorno temporal presupone una máquina activa, TLS,
-un token de demo privado y SQLite durable ante reinicios del proceso. No equivale a un
-backend permanente.
+Render aloja el backend Docker y su auditor A2A en loopback. Los subprocesos MCP
+heredan la conexión a Neon. PostgreSQL conserva la caché de fuentes y capturas
+Polymarket, las cuotas de Gemini, las claves de idempotencia y las previsiones
+auditadas. La reserva de cuota bloquea la tabla durante la transacción de
+conteo e inserción. Las claves únicas resuelven duplicados concurrentes.
+El corte temporal de las capturas y la huella de reutilización siguen aplicándose.
 
-Para un servicio Render Docker, configura `full-stack` como raíz, `Dockerfile` como imagen y
-`python -m apps.render_web` como comando de arranque. Monta un disco escribible para el
-usuario del contenedor en `MESA_DATA_DIR` (por defecto `/var/lib/hesperides`). El arranque
-rechaza el modo en vivo sin dicho montaje. Expón solo el puerto HTTP que indica `PORT` y
-usa `/api/health` como comprobación. El auditor arranca en loopback y comparte cuota, caché
-de mercados y registro SQLite. Guarda `GEMINI_API_KEY` y `WEB_LIVE_TOKEN` únicamente en las
-variables privadas del backend. Conecta primero un Preview con la URL HTTPS de ese backend.
+1. Crea una base dedicada en Neon Free. Usa su URI de conexión en la variable
+   privada `DATABASE_URL` de Render. El backend valida el certificado y el nombre
+   del servidor mediante TLS. Las tablas se inicializan automáticamente.
+2. Configura el servicio Docker Free con raíz `full-stack`, Dockerfile
+   `./Dockerfile`, comando `python -m apps.render_web`, `PORT=8000` y health check
+   `/api/health`. Configura `GEMINI_API_KEY` y `WEB_LIVE_TOKEN` como secretos en
+   Render. Define `GEMINI_MAX_LLAMADAS_HORA` y `GEMINI_MAX_LLAMADAS_DIA` según
+   el presupuesto de la demo. El analista y el auditor comparten esos límites.
+3. Comprueba que la API devuelve 401 sin token, y que una solicitud válida por SSE
+   llega al dictamen del auditor. Reinicia Render y verifica que persisten una
+   clave de idempotencia ya usada y una previsión auditada reutilizable. Comprueba
+   también que el reinicio conserva las llamadas contabilizadas en la cuota.
+4. En Vercel configura `MESA_BACKEND_URL` con la URL HTTPS base de Render y crea
+   un nuevo despliegue. Prueba primero un Preview. Verifica también el simulador,
+   la evaluación y la reproducción archivada desde el dominio de producción.
+   Si necesitas volver a la demo archivada, restaura el despliegue anterior o
+   retira la variable de producción y vuelve a desplegar.
 
-- **Render gratuito con SQLite local:** coste de plataforma cero dentro de los límites. Pierde
-  las cuotas y la caché al reiniciar o suspenderse, por lo que el arranque falla de forma segura
-  si se intenta activar la ejecución real sin disco. [Límites de Render Free](https://render.com/docs/free)
-- **Render gratuito con Neon Free:** ambos tienen planes de coste cero dentro de sus límites.
-  Requiere portar las transacciones de cuota, claves de reenvío y capturas a Postgres antes de
-  habilitarlo. Render puede suspender el proceso y Neon aplica límites de cómputo y datos.
-  [Render Free](https://render.com/docs/free) · [Neon Free](https://neon.com/pricing)
-- **VM gratuita con volumen persistente:** permite ejecutar el Compose actual con SQLite.
-  Oracle Cloud Always Free es una opción sujeta a capacidad, elegibilidad y condiciones de
-  inactividad. El equipo tendría que dar acceso a la VM y operar TLS y actualizaciones.
-  [Oracle Cloud Free Tier](https://www.oracle.com/cloud/free/)
-- **Render con disco de pago:** desde 7,25 USD por mes con una instancia de 512 MB
-  y un disco de 1 GB, antes del consumo de Gemini. Con 2 GB de RAM y el mismo disco,
-  la referencia es 25,25 USD por mes. Mide la memoria de los procesos web, A2A y MCP
-  antes de elegir. No se aprovisionó ningún servicio de pago.
-  [Cómputo de Render](https://render.com/articles/set-up-self-hosted-github-actions-runners-on-render) · [Almacenamiento de Render](https://render.com/pricing)
+Sin `DATABASE_URL`, el desarrollo sigue usando SQLite. El supervisor de Render
+requiere un disco persistente si se intenta habilitar el modo en vivo con SQLite.
+Con PostgreSQL, un error de conexión impide arrancar el modo en vivo y las
+operaciones en curso conservan el control de cuota. Los historiales SQLite
+locales siguen en sus archivos originales. Una base Neon nueva empieza vacía.
+
+Render Free suspende el servicio inactivo y el primer acceso puede tardar en
+arrancar. Vigila el consumo y el almacenamiento en ambos planes gratuitos.
+[Render Free](https://render.com/docs/free) · [Conexión a Neon](https://neon.com/docs/connect/connect-from-any-app) · [Variables en Vercel](https://vercel.com/docs/environment-variables)
+
+Para ejecutar las pruebas PostgreSQL, configura `TEST_DATABASE_URL` mediante el
+entorno privado y ejecuta `python -m pytest -q tests/test_persistencia_postgresql.py`
+desde `full-stack/server`. Usa una base de pruebas con permiso para crear esquemas.
+La suite crea y elimina un esquema aislado.
+
+El supervisor espera la tarjeta A2A en `127.0.0.1:8001` durante hasta 60
+segundos antes de abrir el puerto público. La comunicación por loopback evita
+el proxy de entorno. Si el auditor termina, el supervisor informa el código
+de salida. Revisa el primer error del subproceso en los logs de ese despliegue.
+Si el plazo vence, el mensaje incluye el último estado de la sonda.
+
+Si Render termina con `ErrorPostgreSQL`, busca en el log la fase, la categoría,
+el SQLSTATE y las versiones de psycopg y libpq. El mensaje omite la URI y la
+respuesta original del controlador. Para aislar un fallo inicial, copia en Render
+el valor de **Connect** de Neon con **Connection pooling** desactivado, sin
+`DATABASE_URL=` ni comillas. Conserva `channel_binding=require` si Neon lo incluye.
+La aplicación exige `verify-full` y la imagen apunta al almacén CA del sistema.
+Si falla la inicialización de tablas con SQLSTATE 42501, verifica que el rol
+seleccionado tenga permiso de creación en el esquema de la base dedicada.
 
 ### Estado del ensayo y reanudación
 
@@ -465,14 +490,9 @@ variables privadas del backend. Conecta primero un Preview con la URL HTTPS de e
    cartera. Si siguen coincidiendo evidencia, corte y modelo y la entrada está vigente,
    el resultado mostrará el dictamen original y cero llamadas nuevas.
 
-### Siguiente paso de alojamiento
+### Estado de la validación PostgreSQL
 
-Primero selecciona una VM con volumen persistente ya autorizado. Es la ruta que conserva
-Docker Compose y SQLite sin migración. Si eliges Render con disco, confirma el plan tras
-medir la RAM conjunta de web, A2A y MCP, y usa la entrada `apps.render_web`. La alternativa
-Render Free con Postgres requiere implementar y probar primero la persistencia transaccional.
-
-Configura en el servidor una clave Gemini y un token de demo nuevos. Conecta la URL HTTPS
-solo a un Preview y verifica desde otra red una ejecución auditada, un reenvío rechazado,
-el límite de consumo y la reutilización después de reiniciar el contenedor. Conserva la
-producción archivada hasta aprobar el backend permanente y su presupuesto.
+En PostgreSQL 17 local se verificaron las reservas concurrentes de cuota y de
+idempotencia, la lectura desde un proceso nuevo, las capturas limitadas al corte
+y la reutilización de una previsión auditada. Verifica estos mismos controles
+en Render y Neon antes de publicar el modo en vivo en el dominio público.

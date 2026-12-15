@@ -73,6 +73,10 @@ def test_consumo_cuenta_reintentos_y_no_estima_si_falta_uso():
 
 
 def test_prevision_auditada_reutiliza_llm_y_recalcula_solo_cartera(tmp_path):
+    verificar_reutilizacion_auditada(tmp_path)
+
+
+def verificar_reutilizacion_auditada(tmp_path):
     import httpx
     from apps.data_mcp import crear_servidor
     from apps.api.ejecuciones import PrevisionesAuditadas
@@ -92,7 +96,7 @@ def test_prevision_auditada_reutiliza_llm_y_recalcula_solo_cartera(tmp_path):
     archivo = tmp_path / "previsiones.sqlite3"
 
     async def ejecutar(peticion, emitir, url):
-        # Se crea un objeto nuevo por vez para probar que el resultado vive en SQLite.
+        # Se crea un objeto nuevo por vez para probar que el resultado vive en la base de datos.
         cache = PrevisionesAuditadas(archivo)
         async with HerramientasMCP() as mcp:
             transporte = httpx.ASGITransport(app=crear_app_auditor(Auditor(mcp), url))
