@@ -34,8 +34,10 @@ jobs:
             -e GEMINI_API_KEY=ficticia-sin-llamadas -e WEB_LIVE_TOKEN=ficticio-para-ci \
             -e HTTP_PROXY=http://127.0.0.1:1 -e http_proxy=http://127.0.0.1:1 \
             mesa-render python -m apps.render_web
-          curl --fail --silent --retry 20 --retry-delay 2 --retry-connrefused --max-time 3 \
-            http://127.0.0.1:18000/api/health | grep -F '"vivo_habilitado":true'
+          timeout 70 bash -c 'until curl --fail --silent --max-time 2 http://127.0.0.1:18000/api/health | grep -F "\"vivo_habilitado\":true"; do
+            test "$(docker inspect -f "{{.State.Running}}" mesa-web)" = true || exit 1
+            sleep 1
+          done'
           test "$(curl --silent -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18000/api/previsiones)" = 401
           docker exec mesa-db psql -U postgres -Atc \
             "SELECT to_regclass('llamadas') IS NOT NULL AND to_regclass('solicitudes_web') IS NOT NULL" | grep -Fx t
