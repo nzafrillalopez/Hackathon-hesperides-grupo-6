@@ -435,6 +435,12 @@ entorno privado y ejecuta `python -m pytest -q tests/test_persistencia_postgresq
 desde `full-stack/server`. Usa una base de pruebas con permiso para crear esquemas.
 La suite crea y elimina un esquema aislado.
 
+El supervisor espera la tarjeta A2A en `127.0.0.1:8001` durante hasta 60
+segundos antes de abrir el puerto público. La comunicación por loopback evita
+el proxy de entorno. Si el auditor termina, el supervisor informa el código
+de salida. Revisa el primer error del subproceso en los logs de ese despliegue.
+Si el plazo vence, el mensaje incluye el último estado de la sonda.
+
 Si Render termina con `ErrorPostgreSQL`, busca en el log la fase, la categoría,
 el SQLSTATE y las versiones de psycopg y libpq. El mensaje omite la URI y la
 respuesta original del controlador. Para aislar un fallo inicial, copia en Render
