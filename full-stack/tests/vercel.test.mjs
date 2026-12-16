@@ -42,6 +42,7 @@ test('reenvía solo al backend HTTPS y conserva el stream', async t => {
   const upstream = t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(url.href, 'https://api.example/fase2/api/previsiones');
     assert.equal(options.headers.authorization, 'Bearer token-ficticio');
+    assert.equal(options.headers['x-mesa-demo-token'], undefined);
     assert.equal(options.headers['idempotency-key'], 'identificador-de-prueba');
     assert.equal(options.redirect, 'error');
     assert.deepEqual(JSON.parse(options.body.toString()), {modo: 'hibrido'});
@@ -51,11 +52,18 @@ test('reenvía solo al backend HTTPS y conserva el stream', async t => {
   assert.equal((await call('/api/previsiones', {method: 'POST'})).status, 401);
   const headers = {Authorization: 'Bearer token-ficticio', 'Idempotency-Key': 'identificador-de-prueba'};
   assert.equal((await call('/api/previsiones', {method: 'POST', headers, body: 'x'.repeat(4097)})).status, 413);
-  const result = await call('/api/previsiones', {method: 'POST', headers, body: '{"modo":"hibrido"}'});
-  assert.equal(result.headers.get('content-type'), 'text/event-stream');
-  assert.match(await result.text(), /^event: final/);
+  const casos = [
+    headers,
+    {'X-Mesa-Demo-Token': 'token-ficticio', 'Idempotency-Key': headers['Idempotency-Key']},
+    {...headers, Authorization: 'Bearer credencial-de-entrada', 'X-Mesa-Demo-Token': 'token-ficticio'},
+  ];
+  for (const cabeceras of casos) {
+    const result = await call('/api/previsiones', {method: 'POST', headers: cabeceras, body: '{"modo":"hibrido"}'});
+    assert.equal(result.headers.get('content-type'), 'text/event-stream');
+    assert.match(await result.text(), /^event: final/);
+  }
 
   process.env.MESA_BACKEND_URL = 'http://api.example';
   assert.equal((await call('/api/previsiones', {method: 'POST', headers})).status, 502);
-  assert.equal(upstream.mock.callCount(), 1);
+  assert.equal(upstream.mock.callCount(), 3);
 });

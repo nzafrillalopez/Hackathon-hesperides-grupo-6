@@ -77,7 +77,8 @@ async function relay(request, route) {
   const headers = {};
   let body;
   if (request.method === 'POST') {
-    const authorization = request.headers.get('authorization');
+    const demoToken = request.headers.get('x-mesa-demo-token');
+    const authorization = demoToken ? `Bearer ${demoToken}` : request.headers.get('authorization');
     if (!authorization) return error(401, 'Token de demo incorrecto o ausente.');
     headers.authorization = authorization;
     const idempotency = request.headers.get('idempotency-key');

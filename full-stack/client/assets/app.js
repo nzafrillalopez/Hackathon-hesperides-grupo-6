@@ -319,7 +319,7 @@ form.addEventListener('submit', async event => {
     const options = {signal: controller.signal};
     if (live) {
       options.method = 'POST';
-      options.headers = {'Content-Type': 'application/json', Authorization: `Bearer ${fields.get('token')}`, 'Idempotency-Key': crypto.randomUUID()};
+      options.headers = {'Content-Type': 'application/json', 'X-Mesa-Demo-Token': fields.get('token'), 'Idempotency-Key': crypto.randomUUID()};
       options.body = JSON.stringify({
         fecha_reunion: fields.get('fecha_reunion'), as_of: fields.get('as_of'), modo: fields.get('modo'),
         cartera: {valor_mercado: Number(fields.get('valor')), duracion_modificada: Number(fields.get('duracion'))},
