@@ -201,8 +201,16 @@ async def flujo_live(solicitud, ejecutar, url_auditor, tarifas):
     reutilizaciones = 0
     run_id_auditado = None
 
+    ultima_etapa = "inicio"
+
     async def emitir(evento):
-        nonlocal secuencia, reutilizaciones, run_id_auditado
+        nonlocal secuencia, reutilizaciones, run_id_auditado, ultima_etapa
+        ultima_etapa = evento.tipo
+        logging.getLogger("uvicorn.error").info(
+            "SSE run=%s etapa=%s ms=%d auditor=%s", solicitud.run_id, ultima_etapa,
+            (time.perf_counter() - inicio) * 1000,
+            evento.datos.get("estado") if evento.tipo == "dictamen" else "-",
+        )
         if evento.tipo == "evidencia" and evento.datos.get("run_id_auditado"):
             run_id_auditado = evento.datos["run_id_auditado"]
         if evento.tipo == "dictamen":
@@ -235,6 +243,7 @@ async def flujo_live(solicitud, ejecutar, url_auditor, tarifas):
             except ProveedorNoDisponible:
                 error("El modelo no está disponible o agotó su cuota.", llamadas)
             except TimeoutError:
+                LOGGER.warning("Timeout run=%s última etapa=%s", solicitud.run_id, ultima_etapa)
                 error("La ejecución superó el tiempo máximo de espera.", llamadas)
             except Exception as fallo:
                 LOGGER.warning("Ejecución %s interrumpida (%s)", solicitud.run_id, type(fallo).__name__)

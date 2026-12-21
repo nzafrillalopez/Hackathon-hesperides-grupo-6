@@ -1,3 +1,4 @@
+import { readStream } from './stream.mjs';
 import { simularCartera } from './simulacion.mjs';
 
 const $ = id => document.getElementById(id);
@@ -276,30 +277,6 @@ function chartRow(label, value, max, formatted) {
   return row;
 }
 
-async function readStream(response, receive) {
-  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? `HTTP ${response.status}`);
-  if (!response.headers.get('content-type')?.startsWith('text/event-stream')) throw new Error('Respuesta SSE inválida.');
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = '';
-  try {
-    while (true) {
-      const {done, value} = await reader.read();
-      if (done) break;
-      buffer += value;
-      let end;
-      while ((end = buffer.indexOf('\n\n')) !== -1) {
-        const lines = buffer.slice(0, end).split('\n');
-        buffer = buffer.slice(end + 2);
-        const name = lines.find(line => line.startsWith('event: '))?.slice(7);
-        if (name) receive(name, JSON.parse(lines.filter(line => line.startsWith('data: ')).map(line => line.slice(6)).join('\n')));
-      }
-    }
-  } finally {
-    await reader.cancel().catch(() => {});
-    reader.releaseLock();
-  }
-}
-
 form.addEventListener('submit', async event => {
   event.preventDefault();
   if (currentRun) return;
@@ -308,6 +285,10 @@ form.addEventListener('submit', async event => {
   const fields = new FormData(form);
   const controller = new AbortController();
   currentRun = controller;
+  // El backend admite 180 s y la función de Vercel 210 s.
+  const deadline = setTimeout(() => controller.abort(new DOMException(
+    'Tiempo agotado. Comprobá el estado de la ejecución antes de reenviar.', 'TimeoutError'
+  )), 215_000);
   reset();
   updateMode();
   status(live ? 'Ejecución en vivo en curso…' : 'Reproduciendo la ejecución archivada…');
@@ -361,8 +342,11 @@ form.addEventListener('submit', async event => {
     status(live ? 'Ejecución en vivo completada.' : 'Reproducción archivada completada.');
   } catch (error) {
     updatePipeline('error');
-    status(controller.signal.aborted ? 'Ejecución detenida.' : error.message, !controller.signal.aborted);
+    const {aborted, reason} = controller.signal;
+    const stopped = aborted && reason?.name !== 'TimeoutError';
+    status(stopped ? 'Ejecución detenida.' : aborted ? reason.message : error.message, !stopped);
   } finally {
+    clearTimeout(deadline);
     currentRun = undefined;
     updateMode();
   }
